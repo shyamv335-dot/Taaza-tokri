@@ -5,20 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Taaza Tokri — Admin Panel</title>
 <meta name="theme-color" content="#1b4332">
-<meta name="description" content="Taaza Tokri store orders, sabzi rates, photos aur delivery staff control panel.">
+<meta name="description" content="Taaza Tokri store orders, live GPS map, sabzi rates, photos aur delivery staff control panel.">
 <link rel="manifest" href="admin-manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="admin-icon-192.png">
 <link rel="apple-touch-icon" href="admin-icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{--bg:#f4f6f3;--card:#fff;--tx:#182418;--mut:#647464;--g:#1b4332;--g2:#2e7d32;--o:#ef6c00;--red:#c62828;--bd:#dde5da}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1612;--card:#18231d;--tx:#ebf2ee;--mut:#95ab9e;--g:#2d6a4f;--g2:#66bb6a;--o:#ffb74d;--red:#ef5350;--bd:#283930}}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:80px}
 .wrap{max-width:760px;margin:0 auto}
-.top{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;z-index:10}
+.top{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;z-index:20}
 .top-r{display:flex;align-items:center;gap:8px}
-.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:54px;z-index:9}
-.tab{flex:1;padding:12px 6px;border:0;background:transparent;color:var(--mut);font-weight:700;font-size:13px;cursor:pointer;border-bottom:3px solid transparent}
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:54px;z-index:19;overflow-x:auto}
+.tab{flex:1;padding:12px 6px;border:0;background:transparent;color:var(--mut);font-weight:700;font-size:12px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
 .tab.on{color:var(--g2);border-bottom-color:var(--g2)}
 .pad{padding:14px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
@@ -30,16 +31,18 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"S
 .sp{justify-content:space-between}
 .mut{color:var(--mut);font-size:13px}
 input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:14px;margin:4px 0 10px}
-.btn{background:var(--g2);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.btn{background:var(--g2);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.sm{padding:6px 10px;font-size:12px}
 .btn.ghost{background:transparent;color:var(--g2);border:1px solid var(--g2)}
+.btn.blue{background:#1565c0;color:#fff}
 .btn.warn{background:var(--o)}
 .btn.danger{background:var(--red)}
 .btn.tg{background:#0088cc;color:#fff}
 .btn.topbtn{background:rgba(255,255,255,.18);color:#fff;padding:6px 10px;font-size:12px}
 .pill{padding:4px 9px;border-radius:8px;font-size:11px;font-weight:700;background:#fff;color:#182418}
 .tag{display:inline-block;padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;background:var(--bg);color:var(--g2);border:1px solid var(--bd)}
+.tag.blue{background:#e3f2fd;color:#0d47a1;border-color:#90caf9}
 .err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:12px;margin-bottom:12px;font-size:13px;text-align:left}
 .st-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .st-btns button{padding:7px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:12px;cursor:pointer;font-weight:600}
@@ -51,12 +54,15 @@ input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px
 .thumb img{width:100%;height:100%;object-fit:cover}
 .thumb .emo{font-size:26px}
 .file-lbl{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:9px;border:1px dashed var(--g2);color:var(--g2);font-size:12px;font-weight:600;cursor:pointer;background:var(--bg)}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#182418;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:99;max-width:90%;text-align:center}
+#admin-map{width:100%;height:360px;border-radius:14px;border:1px solid var(--bd);overflow:hidden;z-index:1}
+.pin-ico{font-size:26px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#182418;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:999;max-width:90%;text-align:center}
 </style>
 </head>
 <body>
 <div id="app" class="wrap"></div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -121,6 +127,7 @@ var S = {
   orders: [],
   products: [],
   staff: [],
+  deliveryLocs: [],
   settings: Object.assign({}, DEFAULT_SETTINGS),
   connected: false,
   newImgData: ""
@@ -135,9 +142,130 @@ var STATUS_LIST = [
 ];
 
 var unsubs = [];
+var adminMap = null;
+var adminLayer = null;
+var adminMapFitted = false;
 var app = document.getElementById("app");
+
 function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
 function toast(m){var d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},2800)}
+function makeEmojiIcon(emo){
+  return L.divIcon({className:"", html:'<div class="pin-ico">'+emo+'</div>', iconSize:[28,28], iconAnchor:[14,14]});
+}
+function agoText(ts){
+  if(!ts) return "";
+  var sec = Math.max(0, Math.round((Date.now() - ts)/1000));
+  if(sec < 15) return "abhi live";
+  if(sec < 60) return sec + " sec pehle";
+  var min = Math.round(sec/60);
+  if(min < 60) return min + " min pehle";
+  return Math.round(min/60) + " hr pehle";
+}
+
+function destroyAdminMap(){
+  if(adminMap){ try{adminMap.remove()}catch(e){} adminMap=null; adminLayer=null; adminMapFitted=false; }
+}
+
+function switchTab(t){
+  if(S.tab === "map" && t !== "map") destroyAdminMap();
+  S.tab = t;
+  render();
+}
+
+function focusOnMap(lat, lng){
+  switchTab("map");
+  setTimeout(function(){
+    if(adminMap && lat != null && lng != null){
+      adminMap.setView([lat, lng], 17);
+    }
+  }, 250);
+}
+
+function updateAdminMap(){
+  var el = document.getElementById("admin-map");
+  if(!el || !window.L) return;
+
+  if(!adminMap){
+    adminMap = L.map(el, {zoomControl: true}).setView([26.4499, 80.3319], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OSM"}).addTo(adminMap);
+    adminLayer = L.layerGroup().addTo(adminMap);
+    setTimeout(function(){ if(adminMap) adminMap.invalidateSize(); }, 200);
+  }
+
+  adminLayer.clearLayers();
+  var pts = [];
+
+  // 1. Plot Delivery Boys live pins
+  var seenDeliv = {};
+  S.deliveryLocs.forEach(function(dl){
+    if(dl.lat == null || dl.lng == null) return;
+    seenDeliv[dl.id] = true;
+    var isFresh = dl.updatedAt && (Date.now() - dl.updatedAt) < 1000*60*30;
+    var stName = (S.staff.find(function(x){return x.id===dl.id}) || {}).name || dl.id;
+    var m = L.marker([dl.lat, dl.lng], {icon: makeEmojiIcon("🛵")}).addTo(adminLayer);
+    m.bindPopup("<b>🛵 "+esc(stName)+"</b><br>"+(dl.active && isFresh ? "🟢 Live GPS ON" : "⚪ Last seen")+"<br>"+agoText(dl.updatedAt));
+    pts.push([dl.lat, dl.lng]);
+  });
+
+  // Also check any status==2 order with deliveryLoc not in delivery_locations
+  S.orders.forEach(function(o){
+    if(o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null && !seenDeliv[o.deliveredBy]){
+      var m = L.marker([o.deliveryLoc.lat, o.deliveryLoc.lng], {icon: makeEmojiIcon("🛵")}).addTo(adminLayer);
+      m.bindPopup("<b>🛵 Delivery (#"+esc(o.id)+")</b><br>"+agoText(o.deliveryLoc.updatedAt));
+      pts.push([o.deliveryLoc.lat, o.deliveryLoc.lng]);
+    }
+  });
+
+  // 2. Plot Active Customer Orders with GPS pin
+  var activeOrds = S.orders.filter(function(o){return o.status >= 0 && o.status < 3 && o.customerLoc && o.customerLoc.lat != null});
+  activeOrds.forEach(function(o){
+    var m = L.marker([o.customerLoc.lat, o.customerLoc.lng], {icon: makeEmojiIcon("🏠")}).addTo(adminLayer);
+    var gUrl = "https://www.google.com/maps/dir/?api=1&destination="+o.customerLoc.lat+","+o.customerLoc.lng;
+    m.bindPopup("<b>🏠 "+esc(o.customerName)+" (#"+esc(o.id)+")</b><br>"+esc(o.society)+", "+esc(o.flat)+"<br>Bill: ₹"+o.total+" · <a target='_blank' href='"+gUrl+"'>Google Maps</a>");
+    pts.push([o.customerLoc.lat, o.customerLoc.lng]);
+
+    // Dashed line between delivery boy & customer if out for delivery
+    if(o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null){
+      L.polyline([[o.deliveryLoc.lat, o.deliveryLoc.lng], [o.customerLoc.lat, o.customerLoc.lng]], {color: "#1b4332", weight: 2.5, dashArray: "5,7"}).addTo(adminLayer);
+    }
+  });
+
+  if(pts.length && !adminMapFitted){
+    adminMapFitted = true;
+    if(pts.length === 1) adminMap.setView(pts[0], 16);
+    else adminMap.fitBounds(pts, {padding: [36, 36], maxZoom: 16});
+  }
+
+  // Update summary list below map
+  var listEl = document.getElementById("map-summary");
+  if(listEl){
+    var html = '<div class="card"><h3 style="margin-bottom:8px">🛵 Delivery Boys Live ('+S.deliveryLocs.length+')</h3>';
+    if(!S.deliveryLocs.length){
+      html += '<div class="mut">Abhi kisi delivery boy ne Live GPS ON nahi kiya hai.</div>';
+    } else {
+      html += S.deliveryLocs.map(function(dl){
+        var stName = (S.staff.find(function(x){return x.id===dl.id}) || {}).name || dl.id;
+        return '<div class="row sp" style="padding:7px 0;border-bottom:1px solid var(--bd)">' +
+          '<div><b>🛵 '+esc(stName)+'</b><div class="mut">'+(dl.active?'🟢 Live ON':'⚪ OFF')+' · '+agoText(dl.updatedAt)+'</div></div>' +
+          (dl.lat!=null ? '<button class="btn sm ghost" onclick="adminMap.setView(['+dl.lat+','+dl.lng+'],17)">Dekhein</button>' : '') +
+          '</div>';
+      }).join("");
+    }
+    html += '</div><div class="card"><h3 style="margin-bottom:8px">🏠 Pending Customers with GPS ('+activeOrds.length+')</h3>';
+    if(!activeOrds.length){
+      html += '<div class="mut">Pending orders me abhi kisi customer ka GPS pin nahi mila.</div>';
+    } else {
+      html += activeOrds.map(function(o){
+        return '<div class="row sp" style="padding:7px 0;border-bottom:1px solid var(--bd)">' +
+          '<div><b>#'+esc(o.id)+' · '+esc(o.customerName)+'</b><div class="mut">'+esc(o.society)+', '+esc(o.flat)+' · ₹'+o.total+'</div></div>' +
+          '<button class="btn sm blue" onclick="adminMap.setView(['+o.customerLoc.lat+','+o.customerLoc.lng+'],17)">Pin</button>' +
+          '</div>';
+      }).join("");
+    }
+    html += '</div>';
+    listEl.innerHTML = html;
+  }
+}
 
 function compressImage(file, cb){
   if(!file) return;
@@ -178,25 +306,25 @@ function updateItemPhoto(id, inp){
   toast("Photo upload ho rahi hai...");
   compressImage(inp.files[0], function(dataUrl){
     db.collection("products").doc(id).update({img: dataUrl})
-      .then(function(){ toast("Photo save ho gayi! Customer app me live dikhegi."); })
+      .then(function(){ toast("Photo save ho gayi!"); })
       .catch(handleFbError);
   });
 }
 
 function clearItemPhoto(id){
   db.collection("products").doc(id).update({img: ""})
-    .then(function(){ toast("Photo hata di gayi (Emoji dikhega)"); })
+    .then(function(){ toast("Photo hata di gayi"); })
     .catch(handleFbError);
 }
 
 function handleFbError(err){
   if(err && err.code === "permission-denied"){
     var em = S.user ? S.user.email : "";
-    fbError = "Permission Denied! Check karein ki Firestore Rules me exact admin email (" + em + ") likha hai aur Rules Publish ho chuki hain.";
+    fbError = "Permission Denied! Check karein ki Firestore Rules me exact admin email (" + em + ") likha hai aur updated Rules Publish ho chuki hain.";
   } else {
     fbError = "Firebase error: " + (err ? err.message : "");
   }
-  render();
+  if(S.tab !== "map") render();
 }
 
 function stopListeners(){
@@ -213,23 +341,33 @@ function startListeners(){
     S.connected = true; fbError = "";
     S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
     S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
-    render();
+    if(S.tab === "map" && adminMap) updateAdminMap();
+    else render();
   }, handleFbError));
+
+  unsubs.push(db.collection("delivery_locations").onSnapshot(function(snap){
+    S.deliveryLocs = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    if(S.tab === "map" && adminMap) updateAdminMap();
+  }, function(){}));
 
   unsubs.push(db.collection("products").onSnapshot(function(snap){
     S.connected = true;
     S.products = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
     S.products.sort(function(a,b){return (a.name||"").localeCompare(b.name||"")});
-    render();
+    if(S.tab !== "map") render();
   }, handleFbError));
 
   unsubs.push(db.collection("staff").onSnapshot(function(snap){
     S.staff = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
-    render();
+    if(S.tab === "map" && adminMap) updateAdminMap();
+    else render();
   }, function(){}));
 
   unsubs.push(db.collection("settings").doc("store").onSnapshot(function(doc){
-    if(doc.exists){ S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data()); render(); }
+    if(doc.exists){
+      S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data());
+      if(S.tab !== "map") render();
+    }
   }, handleFbError));
 }
 
@@ -239,13 +377,12 @@ if(auth){
     S.user = user || null;
     S.loginErr = "";
     fbError = "";
+    destroyAdminMap();
     if(user){
       startListeners();
     } else {
       stopListeners();
-      S.orders = [];
-      S.products = [];
-      S.staff = [];
+      S.orders = []; S.products = []; S.staff = []; S.deliveryLocs = [];
     }
     render();
   });
@@ -264,9 +401,8 @@ function doAdminLogin(e){
     .then(function(){ S.busy = false; toast("Admin login ho gaya!"); })
     .catch(function(err){
       S.busy = false;
-      if(err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found"){
-        S.loginErr = "Galat Email ya Password.";
-      } else { S.loginErr = err.message; }
+      S.loginErr = (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found")
+        ? "Galat Email ya Password." : err.message;
       render();
     });
 }
@@ -281,6 +417,7 @@ function resetPassword(){
 
 function doLogout(){
   if(!confirm("Kya Admin Panel se logout karna hai?")) return;
+  destroyAdminMap();
   stopListeners();
   auth.signOut().then(function(){ toast("Logout ho gaya"); });
 }
@@ -344,17 +481,9 @@ function addDeliveryBoy(){
   var name = (document.getElementById("stf_name").value || "").trim();
   var email = (document.getElementById("stf_email").value || "").trim().toLowerCase();
   var phone = (document.getElementById("stf_phone").value || "").trim();
-  if(!name || !email || email.indexOf("@") === -1){
-    toast("Sahi naam aur email daalein");
-    return;
-  }
+  if(!name || !email || email.indexOf("@") === -1){ toast("Sahi naam aur email daalein"); return; }
   db.collection("staff").doc(email).set({
-    name: name,
-    email: email,
-    phone: phone,
-    role: "delivery",
-    active: true,
-    addedAt: Date.now()
+    name: name, email: email, phone: phone, role: "delivery", active: true, addedAt: Date.now()
   }).then(function(){
     toast("✅ Delivery boy jud gaya! Ab Firebase Auth > Users me isi email ka password bana dein.");
   }).catch(handleFbError);
@@ -399,16 +528,8 @@ function testTelegram(){
   fetch(url, { method: "POST", body: params })
     .then(function(r){ return r.json(); })
     .then(function(res){
-      if(res && res.ok){
-        toast("✅ Telegram par test message aa gaya! Ab 'Sab Settings Save Karein' dabaiye.");
-      } else {
-        var desc = (res && res.description) ? res.description : "Check Token/Chat ID";
-        if(desc.indexOf("initiate") !== -1 || desc.indexOf("chat not found") !== -1){
-          toast("⚠️ Pehle Telegram me apne naye bot ko kholkar START dabaiye!");
-        } else if(desc.indexOf("Unauthorized") !== -1 || desc.indexOf("Not Found") !== -1){
-          toast("⚠️ Bot Token galat hai — @BotFather se exact token copy karein.");
-        } else { toast("Telegram error: " + desc); }
-      }
+      if(res && res.ok) toast("✅ Telegram par test message aa gaya! Ab 'Sab Settings Save Karein' dabaiye.");
+      else toast("Telegram error: " + ((res && res.description) || "Check Token/Chat ID"));
     })
     .catch(function(){
       fetch(url, { method: "POST", body: params, mode: "no-cors" })
@@ -450,10 +571,11 @@ function render(){
     '<div class="top-r"><span class="pill">'+(S.connected?"🟢 LIVE":"⏳ WAIT")+'</span>' +
     '<button class="btn topbtn" onclick="doLogout()">Logout</button></div></div>' +
     '<div class="tabs">' +
-    '<button class="tab '+(S.tab==="orders"?"on":"")+'" onclick="S.tab=\'orders\';render()">Orders ('+pending+')</button>' +
-    '<button class="tab '+(S.tab==="products"?"on":"")+'" onclick="S.tab=\'products\';render()">Sabzi</button>' +
-    '<button class="tab '+(S.tab==="staff"?"on":"")+'" onclick="S.tab=\'staff\';render()">Delivery ('+S.staff.length+')</button>' +
-    '<button class="tab '+(S.tab==="settings"?"on":"")+'" onclick="S.tab=\'settings\';render()">Settings</button>' +
+    '<button class="tab '+(S.tab==="orders"?"on":"")+'" onclick="switchTab(\'orders\')">Orders ('+pending+')</button>' +
+    '<button class="tab '+(S.tab==="map"?"on":"")+'" onclick="switchTab(\'map\')">📍 Live Map</button>' +
+    '<button class="tab '+(S.tab==="products"?"on":"")+'" onclick="switchTab(\'products\')">Sabzi</button>' +
+    '<button class="tab '+(S.tab==="staff"?"on":"")+'" onclick="switchTab(\'staff\')">Staff ('+S.staff.length+')</button>' +
+    '<button class="tab '+(S.tab==="settings"?"on":"")+'" onclick="switchTab(\'settings\')">Settings</button>' +
     '</div><div class="pad">';
 
   if(fbError) h += '<div class="err-box">⚠️ '+esc(fbError)+'</div>';
@@ -480,10 +602,16 @@ function render(){
       h += filtered.map(function(o){
         var dt = o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "";
         var waMsg = encodeURIComponent("Namaste "+o.customerName+" ji, aapka Taaza Tokri Order #"+o.id+" (₹"+o.total+") confirm ho gaya hai.");
+        var hasCustPin = o.customerLoc && o.customerLoc.lat != null;
+        var hasDelivPin = o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null;
         return '<div class="card">' +
           '<div class="row sp"><b>#'+esc(o.id)+' · '+esc(o.customerName)+'</b><b style="color:var(--g2);font-size:17px">₹'+o.total+'</b></div>' +
           '<div class="mut" style="margin:4px 0">📍 '+esc(o.society)+', '+esc(o.flat)+' · 🕒 '+esc(o.slot)+' · '+esc(o.payMethod)+'</div>' +
-          (o.deliveredBy ? '<div style="margin:4px 0"><span class="tag">🛵 '+esc(o.deliveredBy)+'</span></div>' : '') +
+          '<div class="row" style="margin:6px 0">' +
+          (o.deliveredBy ? '<span class="tag">🛵 '+esc(o.deliveredBy)+'</span>' : '') +
+          (hasCustPin ? '<a class="tag blue" style="text-decoration:none" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination='+o.customerLoc.lat+','+o.customerLoc.lng+'">🏠 Customer GPS Pin ↗</a>' : '') +
+          (hasDelivPin ? '<button class="btn sm blue" onclick="focusOnMap('+o.deliveryLoc.lat+','+o.deliveryLoc.lng+')">🛵 Live Track</button>' : '') +
+          '</div>' +
           '<div class="mut" style="margin-bottom:8px">📞 '+esc(o.phone)+' · '+dt+' ' +
           '<a href="tel:'+esc(o.phone)+'" style="margin-left:8px;color:var(--g2);font-weight:600">Call</a> ' +
           '<a target="_blank" href="https://wa.me/91'+esc(o.phone)+'?text='+waMsg+'" style="margin-left:8px;color:var(--g2);font-weight:600">WhatsApp</a></div>' +
@@ -495,6 +623,14 @@ function render(){
           }).join("") + '</div></div>';
       }).join("");
     }
+  }
+  else if(S.tab === "map"){
+    destroyAdminMap();
+    h += '<div class="card"><div class="row sp" style="margin-bottom:8px"><b>📍 Live Delivery & Customer Map</b>' +
+      '<button class="btn sm ghost" onclick="adminMapFitted=false;updateAdminMap()">🎯 Sab Fit Karein</button></div>' +
+      '<p class="mut" style="margin-bottom:8px;font-size:12px">🛵 = Delivery Boy Live · 🏠 = Pending Customer Pin</p>' +
+      '<div id="admin-map"></div></div>' +
+      '<div id="map-summary"></div>';
   }
   else if(S.tab === "products"){
     h += '<div class="card"><h3 style="margin-bottom:10px">+ Naya Item Jodein</h3>' +
@@ -531,14 +667,14 @@ function render(){
   }
   else if(S.tab === "staff"){
     h += '<div class="card"><h3 style="margin-bottom:6px">🛵 Naya Delivery Boy Jodein</h3>' +
-      '<p class="mut" style="margin-bottom:10px">Yahan email jodne ke baad Firebase Console → Authentication → Users me usi email ka password banayein. Delivery boy sirf order status update kar sakta hai—rate ya settings nahi badal sakta.</p>' +
+      '<p class="mut" style="margin-bottom:10px">Yahan email jodne ke baad Firebase Console → Authentication → Users me usi email ka password banayein.</p>' +
       '<input id="stf_name" placeholder="Delivery Boy ka Naam (jaise: Ravi Kumar)">' +
       '<input id="stf_email" type="email" placeholder="Login Email (jaise: ravi@taazatokri.com)">' +
       '<input id="stf_phone" type="tel" placeholder="Mobile Number (optional)">' +
       '<button class="btn" onclick="addDeliveryBoy()">Delivery Boy Jodein</button></div>';
 
     if(!S.staff.length){
-      h += '<div class="card mut" style="text-align:center">Abhi koi delivery boy add nahi hai.<br>Note: Aap khud apne Admin email se bhi Delivery App test kar sakte hain.</div>';
+      h += '<div class="card mut" style="text-align:center">Abhi koi delivery boy add nahi hai.</div>';
     } else {
       h += S.staff.map(function(st){
         var doneCount = todayOrders.filter(function(o){return o.status===3 && o.deliveredBy===st.email}).length;
@@ -562,7 +698,7 @@ function render(){
       '<textarea id="st_soc" rows="3">'+esc((S.settings.societies||[]).join(", "))+'</textarea></div>' +
 
       '<div class="card"><h3 style="margin-bottom:6px">✈️ Telegram Instant Order Alert</h3>' +
-      '<p class="mut" style="margin-bottom:10px">Naya order aate hi seedhe aapke Telegram par bill ke saath notification aayega.</p>' +
+      '<p class="mut" style="margin-bottom:10px">Naya order aate hi seedhe aapke Telegram par bill aur GPS pin ke saath notification aayega.</p>' +
       '<label class="mut">Telegram Bot Token (@BotFather se)</label><input id="st_tg_tok" placeholder="Jaise: 7123456789:AAH..." value="'+esc(S.settings.tgToken)+'">' +
       '<label class="mut">Telegram Chat ID (@userinfobot se)</label><input id="st_tg_cid" placeholder="Jaise: 123456789" value="'+esc(S.settings.tgChatId)+'">' +
       '<div class="row"><button class="btn tg" type="button" onclick="testTelegram()">Test Alert Bhejein</button>' +
@@ -571,6 +707,9 @@ function render(){
 
   h += '</div>';
   app.innerHTML = h;
+  if(S.tab === "map"){
+    updateAdminMap();
+  }
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

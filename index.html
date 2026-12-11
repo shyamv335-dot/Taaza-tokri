@@ -9,6 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{--bg:#f6f8f4;--card:#fff;--tx:#1b2a1b;--mut:#6b7a6b;--g:#2e7d32;--o:#ff8f00;--bd:#e1e8dd;--red:#c62828}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a12;--card:#1c261c;--tx:#eaf2ea;--mut:#9bad9b;--g:#66bb6a;--o:#ffb040;--bd:#2c3a2c;--red:#ef5350}}
@@ -33,6 +34,7 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"S
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.sm{width:auto;padding:7px 14px;font-size:14px}
 .btn.ghost{background:transparent;color:var(--g);border:1px solid var(--g)}
+.btn.gps{background:#1565c0;color:#fff;margin-top:6px}
 .btn.upi{background:#5f259f;margin-top:8px}
 input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:15px;margin:6px 0}
 .search-wrap{position:relative;margin-bottom:10px}
@@ -57,12 +59,19 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
 .center{text-align:center;padding-top:34px}
 .badge{display:inline-block;padding:4px 8px;border-radius:8px;font-size:11px;font-weight:700;flex-shrink:0}
 .badge.out{background:#ffebee;color:var(--red)}
-.toast{position:absolute;top:12px;left:12px;right:12px;background:#1b2a1b;color:#fff;padding:12px 14px;border-radius:12px;font-size:14px;z-index:99;text-align:center}
+.badge.ok{background:#e8f5e9;color:#1b5e20}
+.map-box{width:100%;height:230px;border-radius:12px;overflow:hidden;border:1px solid var(--bd);margin-top:8px;z-index:1}
+.live-pill{display:inline-flex;align-items:center;gap:6px;background:#e8f5e9;color:#1b5e20;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:700}
+.pulse{width:8px;height:8px;border-radius:50%;background:#2e7d32;display:inline-block;animation:pl 1.4s infinite}
+@keyframes pl{0%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
+.pin-ico{font-size:26px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.toast{position:absolute;top:12px;left:12px;right:12px;background:#1b2a1b;color:#fff;padding:12px 14px;border-radius:12px;font-size:14px;z-index:999;text-align:center}
 </style>
 </head>
 <body>
 <div id="app"></div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
@@ -120,6 +129,8 @@ var S = {
   name: savedUser.name || "",
   society: savedUser.society || "",
   flat: savedUser.flat || "",
+  lat: savedUser.lat || null,
+  lng: savedUser.lng || null,
   otpSent: false,
   cat: "Sab",
   q: "",
@@ -135,6 +146,11 @@ var S = {
 
 var app = document.getElementById("app");
 var STATUS_LABELS = ["Order confirm", "Pack ho raha hai", "Delivery ke liye nikla", "Deliver ho gaya"];
+
+// Map instances (kept outside DOM to avoid flicker)
+var addrMap = null, addrMarker = null;
+var trackMap = null, trackDelivMarker = null, trackHomeMarker = null, trackLine = null;
+var renderedDoneId = null;
 
 function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
 function unitText(u){return u==="dozen"?"दर्जन":u==="gaddi"?"गड्डी":u==="piece"?"पीस":"kg"}
@@ -155,8 +171,36 @@ function thumbHtml(p, small){
   }
   return '<div class="'+cls+'"><div class="emo">'+esc(p.emoji||"🥬")+'</div></div>';
 }
+function calcDistText(lat1, lng1, lat2, lng2){
+  if(lat1==null || lng1==null || lat2==null || lng2==null) return "";
+  var R = 6371000;
+  var dLat = (lat2 - lat1) * Math.PI / 180;
+  var dLng = (lng2 - lng1) * Math.PI / 180;
+  var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+  var m = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+  if(m < 1000) return m + " m door";
+  return (m/1000).toFixed(1) + " km door";
+}
+function agoText(ts){
+  if(!ts) return "";
+  var sec = Math.max(0, Math.round((Date.now() - ts)/1000));
+  if(sec < 15) return "abhi update hua";
+  if(sec < 60) return sec + " sec pehle";
+  var min = Math.round(sec/60);
+  if(min < 60) return min + " min pehle";
+  return Math.round(min/60) + " hr pehle";
+}
+function makeEmojiIcon(emo){
+  return L.divIcon({className:"", html:'<div class="pin-ico">'+emo+'</div>', iconSize:[28,28], iconAnchor:[14,14]});
+}
+function destroyMaps(){
+  if(addrMap){ try{addrMap.remove()}catch(e){} addrMap=null; addrMarker=null; }
+  if(trackMap){ try{trackMap.remove()}catch(e){} trackMap=null; trackDelivMarker=null; trackHomeMarker=null; trackLine=null; }
+  renderedDoneId = null;
+}
+
 function itemById(id){return S.products.find(function(x){return String(x.id)===String(id)})}
-function saveUserLocal(){localStorage.setItem("tt_user", JSON.stringify({phone:S.phone,name:S.name,society:S.society,flat:S.flat}))}
+function saveUserLocal(){localStorage.setItem("tt_user", JSON.stringify({phone:S.phone,name:S.name,society:S.society,flat:S.flat,lat:S.lat,lng:S.lng}))}
 function saveCartLocal(){localStorage.setItem("tt_cart", JSON.stringify(S.cart))}
 
 function total(){
@@ -177,7 +221,11 @@ function fee(){
   if(t === 0) return 0;
   return t >= Number(S.settings.freeDeliveryAbove) ? 0 : Number(S.settings.deliveryFee);
 }
-function go(scr){S.scr = scr; render()}
+function go(scr){
+  destroyMaps();
+  S.scr = scr;
+  render();
+}
 function add(id, delta){
   S.cart[id] = Math.max(0, (S.cart[id] || 0) + delta);
   if(S.cart[id] === 0) delete S.cart[id];
@@ -194,9 +242,132 @@ function toast(msg){
   d.className = "toast";
   d.textContent = msg;
   app.appendChild(d);
-  setTimeout(function(){d.remove()}, 2400);
+  setTimeout(function(){d.remove()}, 2600);
 }
 
+// ================= GPS LOCATION PICKER (Customer) =================
+function fetchMyGps(targetScreen){
+  if(!navigator.geolocation){
+    toast("Is phone/browser me GPS support nahi hai");
+    return;
+  }
+  toast("📍 Aapki exact location le rahe hain...");
+  navigator.geolocation.getCurrentPosition(function(pos){
+    S.lat = Number(pos.coords.latitude.toFixed(6));
+    S.lng = Number(pos.coords.longitude.toFixed(6));
+    saveUserLocal();
+    toast("✅ Exact location pin save ho gayi!");
+    if(S.scr === "society"){
+      initAddrMap();
+      var st = document.getElementById("loc-status");
+      if(st) st.innerHTML = '<span class="badge ok">📍 GPS Pin Set ('+S.lat.toFixed(4)+', '+S.lng.toFixed(4)+')</span> <span class="mut">Pin ko drag karke adjust kar sakte hain</span>';
+    } else if(S.scr === "slot"){
+      var sl = document.getElementById("slot-loc-box");
+      if(sl) sl.innerHTML = '<span class="badge ok">📍 Exact GPS Pin Attached</span>';
+    }
+  }, function(err){
+    if(err.code === 1) toast("⚠️ Location permission Allow karein (phone settings/browser me)");
+    else toast("Location nahi mil paayi — GPS ON karke dobara try karein");
+  }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 10000});
+}
+
+function initAddrMap(){
+  var el = document.getElementById("addr-map");
+  if(!el || !window.L || S.lat == null || S.lng == null) return;
+  el.style.display = "block";
+  if(addrMap){
+    addrMap.setView([S.lat, S.lng], 17);
+    if(addrMarker) addrMarker.setLatLng([S.lat, S.lng]);
+    setTimeout(function(){ addrMap.invalidateSize(); }, 150);
+    return;
+  }
+  addrMap = L.map(el, {zoomControl: true}).setView([S.lat, S.lng], 17);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OSM"}).addTo(addrMap);
+  addrMarker = L.marker([S.lat, S.lng], {draggable: true, icon: makeEmojiIcon("🏠")}).addTo(addrMap);
+  addrMarker.on("dragend", function(ev){
+    var p = ev.target.getLatLng();
+    S.lat = Number(p.lat.toFixed(6));
+    S.lng = Number(p.lng.toFixed(6));
+    saveUserLocal();
+    var st = document.getElementById("loc-status");
+    if(st) st.innerHTML = '<span class="badge ok">📍 Pin Updated ('+S.lat.toFixed(4)+', '+S.lng.toFixed(4)+')</span>';
+  });
+  addrMap.on("click", function(ev){
+    S.lat = Number(ev.latlng.lat.toFixed(6));
+    S.lng = Number(ev.latlng.lng.toFixed(6));
+    addrMarker.setLatLng([S.lat, S.lng]);
+    saveUserLocal();
+    var st = document.getElementById("loc-status");
+    if(st) st.innerHTML = '<span class="badge ok">📍 Pin Updated ('+S.lat.toFixed(4)+', '+S.lng.toFixed(4)+')</span>';
+  });
+  setTimeout(function(){ if(addrMap) addrMap.invalidateSize(); }, 200);
+}
+
+// ================= LIVE ORDER TRACKING MAP (Customer) =================
+function updateTrackMap(ord){
+  var box = document.getElementById("track-card");
+  var mapEl = document.getElementById("track-map");
+  var infoEl = document.getElementById("track-info");
+  if(!box || !mapEl || !window.L) return;
+
+  var dLoc = ord.deliveryLoc;
+  var cLoc = ord.customerLoc;
+  var hasDeliv = dLoc && dLoc.lat != null && dLoc.lng != null;
+  var hasCust = cLoc && cLoc.lat != null && cLoc.lng != null;
+
+  if(ord.status === 2 && hasDeliv){
+    box.style.display = "block";
+    var dist = hasCust ? calcDistText(dLoc.lat, dLoc.lng, cLoc.lat, cLoc.lng) : "";
+    infoEl.innerHTML = '<div class="row sp"><span class="live-pill"><span class="pulse"></span> Delivery Boy Live</span>' +
+      (dist ? '<b style="color:var(--g);font-size:13px">🛵 '+esc(dist)+'</b>' : '') + '</div>' +
+      '<div class="mut" style="margin-top:4px;font-size:12px">Last update: '+agoText(dLoc.updatedAt)+'</div>';
+
+    if(!trackMap){
+      trackMap = L.map(mapEl, {zoomControl: true}).setView([dLoc.lat, dLoc.lng], 16);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OSM"}).addTo(trackMap);
+      trackDelivMarker = L.marker([dLoc.lat, dLoc.lng], {icon: makeEmojiIcon("🛵")}).addTo(trackMap).bindPopup("<b>Delivery Boy</b>");
+      if(hasCust){
+        trackHomeMarker = L.marker([cLoc.lat, cLoc.lng], {icon: makeEmojiIcon("🏠")}).addTo(trackMap).bindPopup("<b>Aapka Ghar</b>");
+        trackLine = L.polyline([[dLoc.lat, dLoc.lng], [cLoc.lat, cLoc.lng]], {color: "#2e7d32", weight: 3, dashArray: "6,8"}).addTo(trackMap);
+        trackMap.fitBounds([[dLoc.lat, dLoc.lng], [cLoc.lat, cLoc.lng]], {padding: [34, 34], maxZoom: 17});
+      }
+      setTimeout(function(){ if(trackMap) trackMap.invalidateSize(); }, 200);
+    } else {
+      trackDelivMarker.setLatLng([dLoc.lat, dLoc.lng]);
+      if(hasCust){
+        if(trackHomeMarker) trackHomeMarker.setLatLng([cLoc.lat, cLoc.lng]);
+        if(trackLine) trackLine.setLatLngs([[dLoc.lat, dLoc.lng], [cLoc.lat, cLoc.lng]]);
+      } else {
+        trackMap.panTo([dLoc.lat, dLoc.lng]);
+      }
+    }
+  } else if(ord.status === 2){
+    box.style.display = "block";
+    infoEl.innerHTML = '<span class="live-pill">🛵 Delivery Boy nikal chuke hain</span><div class="mut" style="margin-top:4px;font-size:12px">Live GPS signal ka intezar ho raha hai...</div>';
+    mapEl.style.display = "none";
+  } else {
+    box.style.display = "none";
+  }
+}
+
+function updateDoneInPlace(ord){
+  var stepsEl = document.getElementById("done-steps");
+  var iconEl = document.getElementById("done-icon");
+  var titleEl = document.getElementById("done-title");
+  if(!stepsEl) return false;
+  if(iconEl) iconEl.textContent = ord.status === -1 ? "❌" : (ord.status === 3 ? "🎉" : "✅");
+  if(titleEl) titleEl.textContent = ord.status === -1 ? "Order Cancel ho gaya" : (ord.status === 3 ? "Order Deliver Ho Gaya!" : "Order Confirm!");
+  stepsEl.innerHTML = (ord.status === -1
+    ? '<div class="step"><span class="dot cancel"></span><b style="color:var(--red)">Admin dwara cancel kiya gaya</b></div>'
+    : STATUS_LABELS.map(function(lbl, i){
+        return '<div class="step"><span class="dot '+(i<=ord.status?"on":"")+'"></span><span style="'+(i<=ord.status?"font-weight:600":"color:var(--mut)")+'">'+lbl+'</span></div>';
+      }).join("")) +
+    '<p class="mut" style="margin-top:8px;font-size:12px">Status aur location live update hoti hai</p>';
+  updateTrackMap(ord);
+  return true;
+}
+
+// ================= DATA SYNC =================
 function handleFbError(err){
   if(err && err.code === "permission-denied"){
     fbError = "Firebase Firestore Rules me dikkat hai. Admin se contact karein.";
@@ -216,7 +387,7 @@ function initData(){
       if(S.scr === "home" && document.getElementById("prod-list")){
         renderProductList();
         renderCartBar();
-      } else {
+      } else if(S.scr !== "done" && S.scr !== "society"){
         render();
       }
     }
@@ -227,7 +398,7 @@ function initData(){
       S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data());
       if(S.scr === "home" && document.getElementById("banner-box")){
         document.getElementById("banner-box").textContent = S.settings.banner;
-      } else {
+      } else if(S.scr !== "done" && S.scr !== "society"){
         render();
       }
     }
@@ -245,7 +416,11 @@ function watchMyOrders(){
     S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
     if(S.scr === "home" && document.getElementById("ord-btn")){
       document.getElementById("ord-btn").textContent = "Orders (" + S.orders.length + ")";
-    } else {
+    } else if(S.scr === "done"){
+      var ord = S.orders.find(function(o){return o.id === S.activeOrderId}) || S.orders[0];
+      if(ord && renderedDoneId === ord.id && updateDoneInPlace(ord)) return;
+      render();
+    } else if(S.scr !== "society"){
       render();
     }
   }, handleFbError);
@@ -254,7 +429,7 @@ function watchMyOrders(){
 function sendTelegramAlert(order){
   var tok = (S.settings.tgToken || "").trim();
   var cid = (S.settings.tgChatId || "").trim();
-  if(!tok || !cid) return;
+  if(!tok || !cid || /\s/.test(tok)) return;
 
   var lines = [
     "🧺 Naya Order Aaya — Taaza Tokri!",
@@ -262,31 +437,26 @@ function sendTelegramAlert(order){
     "👤 Naam: " + order.customerName,
     "📞 Phone: " + order.phone,
     "📍 Address: " + order.society + ", " + order.flat,
-    "🕒 Slot: " + order.slot + " | 💳 " + order.payMethod,
-    "",
-    "🛒 Items:"
+    "🕒 Slot: " + order.slot + " | 💳 " + order.payMethod
   ];
+  if(order.customerLoc && order.customerLoc.lat != null){
+    lines.push("🗺️ Exact Pin: https://www.google.com/maps/dir/?api=1&destination=" + order.customerLoc.lat + "," + order.customerLoc.lng);
+  }
+  lines.push("");
+  lines.push("🛒 Items:");
   order.items.forEach(function(it){
     lines.push("• " + (it.emoji||"") + " " + it.name + " (" + it.qtyLabel + ") — ₹" + it.lineTotal);
   });
   lines.push("");
   lines.push("💰 Kul Bill: ₹" + order.total + (order.deliveryFee ? " (Delivery ₹"+order.deliveryFee+")" : " (Free Delivery)"));
 
-  if(/\s/.test(tok)) return;
   var url = "https://api.telegram.org/bot" + tok + "/sendMessage";
   var params = new URLSearchParams();
   params.append("chat_id", cid);
   params.append("text", lines.join("\n"));
 
-  fetch(url, {
-    method: "POST",
-    body: params
-  }).catch(function(){
-    fetch(url, {
-      method: "POST",
-      body: params,
-      mode: "no-cors"
-    }).catch(function(){});
+  fetch(url, { method: "POST", body: params }).catch(function(){
+    fetch(url, { method: "POST", body: params, mode: "no-cors" }).catch(function(){});
   });
 }
 
@@ -318,6 +488,7 @@ function placeOrder(){
     customerName: S.name || "Customer",
     society: S.society,
     flat: S.flat,
+    customerLoc: (S.lat != null && S.lng != null) ? {lat: S.lat, lng: S.lng} : null,
     items: itemsList,
     subtotal: sub,
     deliveryFee: df,
@@ -370,7 +541,8 @@ function pickSociety(idx){
   if(nmEl) S.name = nmEl.value;
   if(flEl) S.flat = flEl.value;
   S.society = S.settings.societies[idx] || "";
-  render();
+  var opts = document.querySelectorAll(".soc-opt");
+  opts.forEach(function(el, i){ el.classList.toggle("on", i === idx); });
 }
 
 function saveAddr(){
@@ -386,7 +558,7 @@ function saveAddr(){
 
 function logout(){
   localStorage.removeItem("tt_user");
-  S.phone=""; S.name=""; S.society=""; S.flat=""; S.orders=[]; S.otpSent=false;
+  S.phone=""; S.name=""; S.society=""; S.flat=""; S.lat=null; S.lng=null; S.orders=[]; S.otpSent=false;
   go("login");
 }
 
@@ -467,19 +639,26 @@ function render(){
       '<button class="btn" style="margin-top:8px" onclick="doLogin()">'+(S.otpSent?"Verify karo":"OTP bhejo")+'</button></div>';
   }
   else if(S.scr === "society"){
-    h = '<div class="top"><span>Apna address</span><button class="top-act" onclick="logout()">Logout</button></div><div class="body">' + errHtml +
+    destroyMaps();
+    h = '<div class="top"><span>Apna address aur GPS</span><button class="top-act" onclick="logout()">Logout</button></div><div class="body">' + errHtml +
       '<p class="mut" style="margin-bottom:4px">Apna Naam</p>' +
       '<input id="nm" placeholder="Jaise: Rahul Sharma" value="'+esc(S.name)+'">' +
-      '<p class="mut" style="margin:12px 0 8px">Society chuno</p>' +
+      '<p class="mut" style="margin:10px 0 6px">Society chuno</p>' +
       S.settings.societies.map(function(x, idx){
-        return '<div class="opt '+(S.society===x?"on":"")+'" onclick="pickSociety('+idx+')">🏢 '+esc(x)+'</div>';
+        return '<div class="opt soc-opt '+(S.society===x?"on":"")+'" onclick="pickSociety('+idx+')">🏢 '+esc(x)+'</div>';
       }).join("") +
       '<input id="fl" placeholder="Tower / Flat number (jaise B-304)" value="'+esc(S.flat)+'">' +
-      '<button class="btn" style="margin-top:6px" onclick="saveAddr()">Aage badho</button></div>';
+      '<div class="card" style="margin-top:8px">' +
+      '<b>📍 Exact Delivery Location (GPS)</b>' +
+      '<p class="mut" style="margin:4px 0 8px">Apni exact location pin share karein taki delivery boy seedhe aapke gate tak pahunch sake.</p>' +
+      '<div id="loc-status" style="margin-bottom:6px">'+(S.lat!=null ? '<span class="badge ok">📍 GPS Pin Set ('+S.lat.toFixed(4)+', '+S.lng.toFixed(4)+')</span> <span class="mut">Pin drag kar sakte hain</span>' : '<span class="mut">Abhi GPS pin set nahi hai</span>')+'</div>' +
+      '<button class="btn gps" type="button" onclick="fetchMyGps()">📍 Meri Current Location Lo (GPS)</button>' +
+      '<div id="addr-map" class="map-box" style="display:'+(S.lat!=null?'block':'none')+'"></div></div>' +
+      '<button class="btn" style="margin-top:6px" onclick="saveAddr()">Address Save Karein</button></div>';
   }
   else if(S.scr === "home"){
     var cats = ["Sab", "Sabzi", "Patte", "Fruits"];
-    h = '<div class="top"><div>Taaza Tokri<small onclick="go(\'society\')" style="cursor:pointer">📍 '+esc(S.society)+', '+esc(S.flat)+' ▾</small></div>' +
+    h = '<div class="top"><div>Taaza Tokri<small onclick="go(\'society\')" style="cursor:pointer">📍 '+esc(S.society)+', '+esc(S.flat)+(S.lat!=null?' · GPS✓':'')+' ▾</small></div>' +
       '<button id="ord-btn" class="top-act" onclick="go(\'orders\')">Orders ('+S.orders.length+')</button></div><div class="body">' + errHtml +
       '<div id="banner-box" class="banner">'+esc(S.settings.banner)+'</div>' +
       '<div class="search-wrap"><span class="search-ico">🔍</span>' +
@@ -513,6 +692,11 @@ function render(){
     var slots = ["Subah 6-8", "Shaam 5-7"];
     var pays = ["UPI", "Cash on Delivery"];
     h = '<div class="top"><span style="cursor:pointer" onclick="go(\'cart\')">← Slot aur payment</span></div><div class="body">' + errHtml +
+      '<div class="card"><div class="row sp"><div><b>📍 '+esc(S.society)+', '+esc(S.flat)+'</b><div id="slot-loc-box" style="margin-top:4px">' +
+      (S.lat!=null ? '<span class="badge ok">📍 Exact GPS Pin Attached</span>' : '<span class="mut">GPS Pin nahi laga hai</span>') +
+      '</div></div>' +
+      (S.lat==null ? '<button class="btn sm gps" style="margin:0" onclick="fetchMyGps()">📍 GPS Lo</button>' : '<button class="btn sm ghost" onclick="go(\'society\')">Badlo</button>') +
+      '</div></div>' +
       '<p class="mut" style="margin-bottom:8px">Delivery slot chuno</p>' +
       slots.map(function(x){return '<div class="opt '+(S.slot===x?"on":"")+'" onclick="S.slot=\''+x+'\';render()">🕒 '+x+'</div>'}).join("") +
       '<p class="mut" style="margin:14px 0 8px">Payment ka tareeka</p>' +
@@ -520,21 +704,28 @@ function render(){
       '</div><div class="bar"><button class="btn" '+(S.placing?"disabled":"")+' onclick="placeOrder()">'+(S.placing?"Order bhej rahe hain...":"Order confirm karo · ₹"+(total()+fee()))+'</button></div>';
   }
   else if(S.scr === "done"){
+    destroyMaps();
     var ord = S.orders.find(function(o){return o.id === S.activeOrderId}) || S.orders[0];
     if(!ord){
       h = '<div class="body center"><p class="mut">Order load ho raha hai...</p><button class="btn" style="margin-top:12px" onclick="go(\'home\')">Home jao</button></div>';
     } else {
+      renderedDoneId = ord.id;
       var upiUrl = "upi://pay?pa="+encodeURIComponent(S.settings.upiId)+"&pn="+encodeURIComponent(S.settings.upiName)+"&am="+ord.total+"&cu=INR&tn="+encodeURIComponent("Order "+ord.id);
-      h = '<div class="top"><span style="cursor:pointer" onclick="go(\'home\')">← Order #'+esc(ord.id)+'</span></div><div class="body center" style="padding-top:18px">' + errHtml +
-        '<div style="font-size:54px">'+(ord.status===-1?"❌":"✅")+'</div>' +
-        '<h2>'+(ord.status===-1?"Order Cancel ho gaya":"Order Confirm!")+'</h2>' +
-        '<p class="mut" style="margin:6px 0 16px">'+esc(ord.slot)+' · '+esc(ord.society)+', '+esc(ord.flat)+'<br>'+esc(ord.payMethod)+' · <b>₹'+ord.total+'</b></p>' +
-        '<div class="card" style="text-align:left">' +
+      h = '<div class="top"><span style="cursor:pointer" onclick="go(\'home\')">← Order #'+esc(ord.id)+'</span></div><div class="body center" style="padding-top:14px">' + errHtml +
+        '<div id="done-icon" style="font-size:48px">'+(ord.status===-1?"❌":(ord.status===3?"🎉":"✅"))+'</div>' +
+        '<h2 id="done-title">'+(ord.status===-1?"Order Cancel ho gaya":(ord.status===3?"Order Deliver Ho Gaya!":"Order Confirm!"))+'</h2>' +
+        '<p class="mut" style="margin:6px 0 14px">'+esc(ord.slot)+' · '+esc(ord.society)+', '+esc(ord.flat)+'<br>'+esc(ord.payMethod)+' · <b>₹'+ord.total+'</b></p>' +
+
+        '<div id="track-card" class="card" style="text-align:left;display:none">' +
+        '<div id="track-info"></div><div id="track-map" class="map-box"></div></div>' +
+
+        '<div id="done-steps" class="card" style="text-align:left">' +
         (ord.status === -1 ? '<div class="step"><span class="dot cancel"></span><b style="color:var(--red)">Admin dwara cancel kiya gaya</b></div>' :
           STATUS_LABELS.map(function(lbl, i){
             return '<div class="step"><span class="dot '+(i<=ord.status?"on":"")+'"></span><span style="'+(i<=ord.status?"font-weight:600":"color:var(--mut)")+'">'+lbl+'</span></div>';
           }).join("")) +
-        '<p class="mut" style="margin-top:8px;font-size:12px">Status Admin Panel se live update hota hai</p></div>' +
+        '<p class="mut" style="margin-top:8px;font-size:12px">Status aur location live update hoti hai</p></div>' +
+
         '<div class="card" style="text-align:left"><b>Items:</b><div class="mut" style="margin-top:6px">' +
         ord.items.map(function(it){return esc(it.emoji)+' '+esc(it.name)+' ('+esc(it.qtyLabel)+') — ₹'+it.lineTotal}).join("<br>") +
         '</div></div>' +
@@ -548,7 +739,7 @@ function render(){
         var st = o.status===-1 ? "Cancelled" : (STATUS_LABELS[o.status] || "Pending");
         return '<div class="card" style="cursor:pointer" onclick="openOrder(\''+esc(o.id)+'\')">' +
           '<div class="row sp"><b>#'+esc(o.id)+'</b><b class="price">₹'+o.total+'</b></div>' +
-          '<div class="mut" style="margin-top:4px">'+esc(o.slot)+' · '+o.items.length+' items · <b>'+st+'</b></div></div>';
+          '<div class="mut" style="margin-top:4px">'+esc(o.slot)+' · '+o.items.length+' items · <b>'+st+'</b>'+(o.status===2?' · 🛵 Track Live':'')+'</div></div>';
       }).join("") : '<p class="center mut">Abhi tak koi order nahi hai</p>') +
       '</div>';
   }
@@ -557,6 +748,11 @@ function render(){
   if(S.scr === "home"){
     renderProductList();
     renderCartBar();
+  } else if(S.scr === "society" && S.lat != null && S.lng != null){
+    initAddrMap();
+  } else if(S.scr === "done"){
+    var ord2 = S.orders.find(function(o){return o.id === S.activeOrderId}) || S.orders[0];
+    if(ord2) updateTrackMap(ord2);
   }
 }
 

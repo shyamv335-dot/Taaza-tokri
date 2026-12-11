@@ -1,4 +1,4 @@
-const CACHE = 'taaza-tokri-v3';
+const CACHE = 'taaza-tokri-v4';
 const CORE = [
   './',
   './index.html',
@@ -6,13 +6,7 @@ const CORE = [
   './delivery.html',
   './manifest.json',
   './admin-manifest.json',
-  './delivery-manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './admin-icon-192.png',
-  './admin-icon-512.png',
-  './delivery-icon-192.png',
-  './delivery-icon-512.png'
+  './delivery-manifest.json'
 ];
 
 self.addEventListener('install', e => {
@@ -35,7 +29,8 @@ self.addEventListener('fetch', e => {
     url.includes('firestore.googleapis.com') ||
     url.includes('identitytoolkit.googleapis.com') ||
     url.includes('securetoken.googleapis.com') ||
-    url.includes('api.telegram.org')
+    url.includes('api.telegram.org') ||
+    url.includes('openstreetmap.org')
   ) return;
   e.respondWith(
     fetch(e.request).then(res => {
