@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Taaza Tokri — Admin Panel</title>
 <meta name="theme-color" content="#1b4332">
-<meta name="description" content="Taaza Tokri store orders, live GPS map, sabzi rates, photos aur delivery staff control panel.">
+<meta name="description" content="Taaza Tokri store orders, customers, daily reminders, feedback, live GPS map aur staff control panel.">
 <link rel="manifest" href="admin-manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="admin-icon-192.png">
 <link rel="apple-touch-icon" href="admin-icon-192.png">
@@ -15,34 +15,38 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0f1612;--card:#18231d;--tx:#ebf2ee;--mut:#95ab9e;--g:#2d6a4f;--g2:#66bb6a;--o:#ffb74d;--red:#ef5350;--bd:#283930}}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:80px}
-.wrap{max-width:760px;margin:0 auto}
+.wrap{max-width:780px;margin:0 auto}
 .top{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;z-index:20}
 .top-r{display:flex;align-items:center;gap:8px}
 .tabs{display:flex;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:54px;z-index:19;overflow-x:auto}
-.tab{flex:1;padding:12px 6px;border:0;background:transparent;color:var(--mut);font-weight:700;font-size:12px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+.tab{flex:0 0 auto;padding:12px 11px;border:0;background:transparent;color:var(--mut);font-weight:700;font-size:12px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
 .tab.on{color:var(--g2);border-bottom-color:var(--g2)}
 .pad{padding:14px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
 .kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:11px 8px;text-align:center}
 .kpi b{font-size:19px;color:var(--g2);display:block}
+.kpi.warn b{color:var(--o)}
 .kpi small{color:var(--mut);font-size:11px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
-.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sp{justify-content:space-between}
 .mut{color:var(--mut);font-size:13px}
-input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:14px;margin:4px 0 10px}
-.btn{background:var(--g2);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:14px;margin:4px 0 10px;font-family:inherit}
+.btn{background:var(--g2);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.sm{padding:6px 10px;font-size:12px}
 .btn.ghost{background:transparent;color:var(--g2);border:1px solid var(--g2)}
 .btn.blue{background:#1565c0;color:#fff}
-.btn.warn{background:var(--o)}
-.btn.danger{background:var(--red)}
+.btn.wa{background:#128c7e;color:#fff}
+.btn.warn{background:var(--o);color:#fff}
+.btn.danger{background:var(--red);color:#fff}
 .btn.tg{background:#0088cc;color:#fff}
 .btn.topbtn{background:rgba(255,255,255,.18);color:#fff;padding:6px 10px;font-size:12px}
 .pill{padding:4px 9px;border-radius:8px;font-size:11px;font-weight:700;background:#fff;color:#182418}
 .tag{display:inline-block;padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;background:var(--bg);color:var(--g2);border:1px solid var(--bd)}
 .tag.blue{background:#e3f2fd;color:#0d47a1;border-color:#90caf9}
+.tag.org{background:#fff3e0;color:#bf360c;border-color:#ffcc80}
+.tag.ok{background:#e8f5e9;color:#1b5e20;border-color:#a5d6a7}
 .err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:12px;margin-bottom:12px;font-size:13px;text-align:left}
 .st-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .st-btns button{padding:7px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:12px;cursor:pointer;font-weight:600}
@@ -79,15 +83,12 @@ var FIREBASE_CONFIG = {
   measurementId: "G-8489KNM9CM"
 };
 
-var db = null;
-var auth = null;
-var fbError = "";
-
+var fbApp = null, db = null, auth = null, fbError = "";
 try {
   if (window.firebase) {
-    firebase.initializeApp(FIREBASE_CONFIG);
-    auth = firebase.auth();
-    db = firebase.firestore();
+    fbApp = firebase.apps.find(function(a){return a.name === "ttAdmin"}) || firebase.initializeApp(FIREBASE_CONFIG, "ttAdmin");
+    auth = fbApp.auth();
+    db = fbApp.firestore();
   }
 } catch(e) {
   fbError = "Firebase connect nahi hua: " + e.message;
@@ -106,6 +107,8 @@ var DEFAULT_PRODUCTS = [
   {id:"10",name:"Nimbu",emoji:"🍋",price:60,unit:"kg",step:0.5,category:"Fruits",inStock:true,img:""}
 ];
 
+var DEFAULT_REMINDER = "Namaste {name} ji 🧺, Taaza Tokri me aaj ki taazi sabzi aur fal aa gaye hain! Aaj ka order bhool to nahi gaye? Jaldi order karein: {link}";
+
 var DEFAULT_SETTINGS = {
   banner: "🔥 Aaj ki best deal: Palak ₹20/kg · ₹200+ par delivery free",
   minOrder: 150,
@@ -116,7 +119,8 @@ var DEFAULT_SETTINGS = {
   storePhone: "",
   societies: ["Green Valley Apartments", "Shanti Residency", "Sunrise Heights"],
   tgToken: "",
-  tgChatId: ""
+  tgChatId: "",
+  reminderMsg: DEFAULT_REMINDER
 };
 
 var S = {
@@ -126,7 +130,13 @@ var S = {
   loginErr: "",
   tab: "orders",
   filter: "all",
+  custFilter: "forgot", // forgot | inactive2 | all
+  custQ: "",
+  fbFilter: "customer", // customer | delivery
   orders: [],
+  customers: [],
+  feedbacks: [],
+  deliveryFeedbacks: [],
   products: [],
   staff: [],
   deliveryLocs: [],
@@ -144,9 +154,7 @@ var STATUS_LIST = [
 ];
 
 var unsubs = [];
-var adminMap = null;
-var adminLayer = null;
-var adminMapFitted = false;
+var adminMap = null, adminLayer = null, adminMapFitted = false;
 var lastOrdersSig = "";
 var app = document.getElementById("app");
 
@@ -156,18 +164,166 @@ function makeEmojiIcon(emo){
   return L.divIcon({className:"", html:'<div class="pin-ico">'+emo+'</div>', iconSize:[28,28], iconAnchor:[14,14]});
 }
 function agoText(ts){
-  if(!ts) return "";
+  if(!ts) return "Kabhi nahi";
   var sec = Math.max(0, Math.round((Date.now() - ts)/1000));
-  if(sec < 15) return "abhi live";
+  if(sec < 20) return "abhi";
   if(sec < 60) return sec + " sec pehle";
   var min = Math.round(sec/60);
   if(min < 60) return min + " min pehle";
-  return Math.round(min/60) + " hr pehle";
+  var hr = Math.round(min/60);
+  if(hr < 24) return hr + " hr pehle";
+  return Math.round(hr/24) + " din pehle";
+}
+function storeBaseUrl(){
+  return location.origin + location.pathname.replace(/admin\.html$/i, "");
+}
+function copyText(txt, msg){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){ toast(msg || "Copy ho gaya!"); }).catch(function(){ window.prompt("Copy karein:", txt); });
+  } else { window.prompt("Copy karein:", txt); }
+}
+
+// Merge registered customers (customers/{phone}) + legacy orders so ZERO mobile numbers are missed!
+function getMergedCustomers(){
+  var map = {};
+  S.customers.forEach(function(c){
+    var ph = String(c.phone || c.id || "").replace(/\D/g, "").slice(-10);
+    if(ph.length !== 10) return;
+    map[ph] = Object.assign({
+      phone: ph, name: "", society: "", flat: "", orderCount: 0, totalSpent: 0,
+      lastOrderAt: 0, lastLoginAt: 0, lastRemindedAt: 0, reminderOptIn: true, fromDoc: true
+    }, c, {phone: ph});
+  });
+
+  // Backfill stats from orders for any customer whose order happened before customers collection existed
+  var ordStats = {};
+  S.orders.forEach(function(o){
+    var ph = String(o.phone || "").replace(/\D/g, "").slice(-10);
+    if(ph.length !== 10) return;
+    if(!ordStats[ph]) ordStats[ph] = {count: 0, spent: 0, lastAt: 0, name: "", soc: "", flat: ""};
+    if(o.status !== -1){
+      ordStats[ph].count++;
+      ordStats[ph].spent += (o.total || 0);
+    }
+    if((o.createdAt || 0) > ordStats[ph].lastAt){
+      ordStats[ph].lastAt = o.createdAt || 0;
+      ordStats[ph].name = o.customerName || ordStats[ph].name;
+      ordStats[ph].soc = o.society || ordStats[ph].soc;
+      ordStats[ph].flat = o.flat || ordStats[ph].flat;
+    }
+  });
+
+  for(var ph in ordStats){
+    var st = ordStats[ph];
+    if(!map[ph]){
+      map[ph] = {
+        phone: ph, name: st.name, society: st.soc, flat: st.flat,
+        orderCount: st.count, totalSpent: st.spent,
+        lastOrderAt: st.lastAt, lastLoginAt: st.lastAt, lastRemindedAt: 0,
+        reminderOptIn: true, fromDoc: false
+      };
+    } else {
+      if(!map[ph].name && st.name) map[ph].name = st.name;
+      if(!map[ph].society && st.soc) map[ph].society = st.soc;
+      if(!map[ph].flat && st.flat) map[ph].flat = st.flat;
+      if(st.lastAt > (map[ph].lastOrderAt || 0)) map[ph].lastOrderAt = st.lastAt;
+      if(st.count > (map[ph].orderCount || 0)) map[ph].orderCount = st.count;
+      if(st.spent > (map[ph].totalSpent || 0)) map[ph].totalSpent = st.spent;
+    }
+  }
+
+  return Object.keys(map).map(function(k){return map[k]}).sort(function(a,b){
+    return (b.lastOrderAt || b.lastLoginAt || 0) - (a.lastOrderAt || a.lastLoginAt || 0);
+  });
+}
+
+function buildReminderText(custName){
+  var tplEl = document.getElementById("rem_tpl");
+  var tpl = (tplEl ? tplEl.value : S.settings.reminderMsg) || DEFAULT_REMINDER;
+  var nm = (custName || "").trim() || "Customer";
+  return tpl.replace(/\{name\}/gi, nm).replace(/\{link\}/gi, storeBaseUrl());
+}
+
+function saveReminderTemplate(){
+  var val = (document.getElementById("rem_tpl").value || "").trim() || DEFAULT_REMINDER;
+  db.collection("settings").doc("store").set({reminderMsg: val}, {merge: true})
+    .then(function(){ S.settings.reminderMsg = val; toast("✅ Reminder message save ho gaya!"); })
+    .catch(handleFbError);
+}
+
+function markReminded(phone, custObj){
+  if(!db || !phone) return;
+  var now = Date.now();
+  var payload = { phone: phone, lastRemindedAt: now };
+  if(custObj && !custObj.fromDoc){
+    payload.name = custObj.name || "";
+    payload.society = custObj.society || "";
+    payload.flat = custObj.flat || "";
+    payload.lastOrderAt = custObj.lastOrderAt || 0;
+  }
+  db.collection("customers").doc(phone).set(payload, {merge: true}).catch(function(){});
+}
+
+function sendCustomerReminder(phone, name, channel){
+  var all = getMergedCustomers();
+  var cust = all.find(function(c){return c.phone === phone});
+  var msg = buildReminderText(name);
+  markReminded(phone, cust);
+  if(channel === "wa"){
+    window.open("https://wa.me/91" + phone + "?text=" + encodeURIComponent(msg), "_blank");
+    toast("💬 WhatsApp Reminder khul gaya!");
+  } else {
+    var sep = /iPad|iPhone|iPod/i.test(navigator.userAgent) ? "&" : "?";
+    window.location.href = "sms:+91" + phone + sep + "body=" + encodeURIComponent(msg);
+    toast("📩 SMS App me Reminder tayar hai!");
+  }
+}
+
+function getFilteredCustomers(){
+  var todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  var tsToday = todayStart.getTime();
+  var twoDaysAgo = tsToday - (2 * 86400000);
+  var q = (S.custQ || "").trim().toLowerCase();
+
+  return getMergedCustomers().filter(function(c){
+    var fOk = true;
+    if(S.custFilter === "forgot"){
+      fOk = c.reminderOptIn !== false && (c.lastOrderAt || 0) < tsToday;
+    } else if(S.custFilter === "inactive2"){
+      fOk = c.reminderOptIn !== false && (c.lastOrderAt || 0) < twoDaysAgo;
+    }
+    var qOk = !q || (c.name||"").toLowerCase().indexOf(q) !== -1 || c.phone.indexOf(q) !== -1 || (c.society||"").toLowerCase().indexOf(q) !== -1;
+    return fOk && qOk;
+  });
+}
+
+function bulkSmsReminder(){
+  var todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  var list = getFilteredCustomers().filter(function(c){return (c.lastRemindedAt || 0) < todayStart.getTime()});
+  if(!list.length){ toast("Sabhi filtered customers ko aaj reminder bheja ja chuka hai!"); return; }
+  var nums = list.slice(0, 30).map(function(c){return "+91" + c.phone});
+  var msg = buildReminderText("Customer");
+  var batch = db.batch();
+  var now = Date.now();
+  list.slice(0, 30).forEach(function(c){
+    batch.set(db.collection("customers").doc(c.phone), {phone: c.phone, name: c.name||"", lastRemindedAt: now}, {merge: true});
+  });
+  batch.commit().catch(function(){});
+  var sep = /iPad|iPhone|iPod/i.test(navigator.userAgent) ? "&" : "?";
+  window.location.href = "sms:" + nums.join(",") + sep + "body=" + encodeURIComponent(msg);
+  toast("📩 " + nums.length + " customers ke liye Bulk SMS khul gaya!");
+}
+
+function copyFilteredNumbers(){
+  var list = getFilteredCustomers();
+  if(!list.length){ toast("Koi number nahi mila"); return; }
+  var txt = list.map(function(c){return "+91" + c.phone + (c.name ? " (" + c.name + ")" : "")}).join("\n");
+  copyText(txt, "📋 " + list.length + " customer numbers copy ho gaye!");
 }
 
 function ordersSignature(list){
   return list.map(function(o){
-    return o.id+":"+o.status+":"+(o.deliveredBy||"")+":"+(o.total||0)+":"+(o.deliveryLoc&&o.deliveryLoc.lat!=null?"1":"0");
+    return o.id+":"+o.status+":"+(o.deliveredBy||"")+":"+(o.total||0)+":"+(o.deliveryLoc&&o.deliveryLoc.lat!=null?"1":"0")+":"+(o.feedbackGiven?"1":"0");
   }).join("|");
 }
 
@@ -175,6 +331,10 @@ function updateTabBadges(){
   var pending = S.orders.filter(function(o){return o.status >= 0 && o.status < 3}).length;
   var ob = document.getElementById("tab-orders");
   if(ob) ob.textContent = "Orders (" + pending + ")";
+  var cb = document.getElementById("tab-customers");
+  if(cb) cb.textContent = "👥 Users (" + getMergedCustomers().length + ")";
+  var fb = document.getElementById("tab-feedback");
+  if(fb) fb.textContent = "⭐ Feedback (" + (S.feedbacks.length + S.deliveryFeedbacks.length) + ")";
   var sb = document.getElementById("tab-staff");
   if(sb) sb.textContent = "Staff (" + S.staff.length + ")";
   var pl = document.getElementById("live-pill");
@@ -184,51 +344,40 @@ function updateTabBadges(){
 function destroyAdminMap(){
   if(adminMap){ try{adminMap.remove()}catch(e){} adminMap=null; adminLayer=null; adminMapFitted=false; }
 }
-
-function panAdminMap(lat, lng){
-  if(adminMap && lat != null && lng != null){
-    adminMap.setView([lat, lng], 17);
-  }
-}
-
+function panAdminMap(lat, lng){ if(adminMap && lat != null && lng != null) adminMap.setView([lat, lng], 17); }
 function switchTab(t){
   if(S.tab === "map" && t !== "map") destroyAdminMap();
   S.tab = t;
   render();
 }
-
-function focusOnMap(lat, lng){
-  switchTab("map");
-  setTimeout(function(){ panAdminMap(lat, lng); }, 250);
-}
+function focusOnMap(lat, lng){ switchTab("map"); setTimeout(function(){ panAdminMap(lat, lng); }, 250); }
 
 function updateAdminMap(){
   var el = document.getElementById("admin-map");
   if(!el || !window.L) return;
-
   if(!adminMap){
     adminMap = L.map(el, {zoomControl: true}).setView([26.4499, 80.3319], 13);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OSM"}).addTo(adminMap);
     adminLayer = L.layerGroup().addTo(adminMap);
     setTimeout(function(){ if(adminMap) adminMap.invalidateSize(); }, 200);
   }
-
   adminLayer.clearLayers();
   var pts = [];
 
   var seenDeliv = {};
   S.deliveryLocs.forEach(function(dl){
     if(dl.lat == null || dl.lng == null) return;
-    seenDeliv[dl.id] = true;
+    seenDeliv[dl.id.toLowerCase()] = true;
     var isFresh = dl.updatedAt && (Date.now() - dl.updatedAt) < 1000*60*30;
-    var stName = (S.staff.find(function(x){return x.id===dl.id}) || {}).name || dl.id;
+    var stName = (S.staff.find(function(x){return x.id.toLowerCase()===dl.id.toLowerCase()}) || {}).name || dl.id;
     var m = L.marker([dl.lat, dl.lng], {icon: makeEmojiIcon("🛵")}).addTo(adminLayer);
     m.bindPopup("<b>🛵 "+esc(stName)+"</b><br>"+(dl.active && isFresh ? "🟢 Live GPS ON" : "⚪ Last seen")+"<br>"+agoText(dl.updatedAt));
     pts.push([dl.lat, dl.lng]);
   });
 
   S.orders.forEach(function(o){
-    if(o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null && !seenDeliv[o.deliveredBy]){
+    var dbKey = (o.deliveredBy || "").toLowerCase();
+    if(o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null && !seenDeliv[dbKey]){
       var m = L.marker([o.deliveryLoc.lat, o.deliveryLoc.lng], {icon: makeEmojiIcon("🛵")}).addTo(adminLayer);
       m.bindPopup("<b>🛵 Delivery (#"+esc(o.id)+")</b><br>"+agoText(o.deliveryLoc.updatedAt));
       pts.push([o.deliveryLoc.lat, o.deliveryLoc.lng]);
@@ -241,7 +390,6 @@ function updateAdminMap(){
     var gUrl = "https://www.google.com/maps/dir/?api=1&destination="+o.customerLoc.lat+","+o.customerLoc.lng;
     m.bindPopup("<b>🏠 "+esc(o.customerName)+" (#"+esc(o.id)+")</b><br>"+esc(o.society)+", "+esc(o.flat)+"<br>Bill: ₹"+o.total+" · <a target='_blank' href='"+gUrl+"'>Google Maps</a>");
     pts.push([o.customerLoc.lat, o.customerLoc.lng]);
-
     if(o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null){
       L.polyline([[o.deliveryLoc.lat, o.deliveryLoc.lng], [o.customerLoc.lat, o.customerLoc.lng]], {color: "#1b4332", weight: 2.5, dashArray: "5,7"}).addTo(adminLayer);
     }
@@ -260,7 +408,7 @@ function updateAdminMap(){
       html += '<div class="mut">Abhi kisi delivery boy ne Live GPS ON nahi kiya hai.</div>';
     } else {
       html += S.deliveryLocs.map(function(dl){
-        var stName = (S.staff.find(function(x){return x.id===dl.id}) || {}).name || dl.id;
+        var stName = (S.staff.find(function(x){return x.id.toLowerCase()===dl.id.toLowerCase()}) || {}).name || dl.id;
         return '<div class="row sp" style="padding:7px 0;border-bottom:1px solid var(--bd)">' +
           '<div><b>🛵 '+esc(stName)+'</b><div class="mut">'+(dl.active?'🟢 Live ON':'⚪ OFF')+' · '+agoText(dl.updatedAt)+'</div></div>' +
           (dl.lat!=null ? '<button class="btn sm ghost" onclick="panAdminMap('+dl.lat+','+dl.lng+')">Dekhein</button>' : '') +
@@ -354,7 +502,6 @@ function startListeners(){
   stopListeners();
   if(!db) return;
 
-  // BUG FIX: Each listener only re-renders its OWN tab so typing in Settings/Products/Staff is NEVER wiped!
   unsubs.push(db.collection("orders").onSnapshot(function(snap){
     S.connected = true; fbError = "";
     S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
@@ -369,6 +516,27 @@ function startListeners(){
     }
     lastOrdersSig = sig;
   }, handleFbError));
+
+  unsubs.push(db.collection("customers").onSnapshot(function(snap){
+    S.customers = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    updateTabBadges();
+    var activeTag = document.activeElement ? document.activeElement.tagName : "";
+    if(S.tab === "customers" && activeTag !== "INPUT" && activeTag !== "TEXTAREA") render();
+  }, function(){}));
+
+  unsubs.push(db.collection("feedback").onSnapshot(function(snap){
+    S.feedbacks = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    S.feedbacks.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
+    updateTabBadges();
+    if(S.tab === "feedback") render();
+  }, function(){}));
+
+  unsubs.push(db.collection("delivery_feedback").onSnapshot(function(snap){
+    S.deliveryFeedbacks = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    S.deliveryFeedbacks.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
+    updateTabBadges();
+    if(S.tab === "feedback") render();
+  }, function(){}));
 
   unsubs.push(db.collection("delivery_locations").onSnapshot(function(snap){
     S.deliveryLocs = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
@@ -393,7 +561,6 @@ function startListeners(){
   unsubs.push(db.collection("settings").doc("store").onSnapshot(function(doc){
     if(doc.exists){
       S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data());
-      // Only update Settings tab if user isn't currently focused inside an input there
       var activeTag = document.activeElement ? document.activeElement.tagName : "";
       if(S.tab === "settings" && activeTag !== "INPUT" && activeTag !== "TEXTAREA") render();
     }
@@ -406,7 +573,6 @@ if(auth){
     fbError = "";
     destroyAdminMap();
     if(user){
-      // SECURITY FIX: Only exact Admin email is allowed into Admin Panel
       if((user.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()){
         stopListeners();
         S.user = null;
@@ -415,13 +581,13 @@ if(auth){
         render();
         return;
       }
-      S.user = user;
-      S.loginErr = "";
+      S.user = user; S.loginErr = "";
       startListeners();
     } else {
       stopListeners();
       S.user = null;
-      S.orders = []; S.products = []; S.staff = []; S.deliveryLocs = [];
+      S.orders = []; S.customers = []; S.feedbacks = []; S.deliveryFeedbacks = [];
+      S.products = []; S.staff = []; S.deliveryLocs = [];
     }
     render();
   });
@@ -436,11 +602,9 @@ function doAdminLogin(e){
   if(!email || !pass){ S.loginErr = "Email aur Password dono daalein."; render(); return; }
   if(email !== ADMIN_EMAIL.toLowerCase()){
     S.loginErr = "Ye Admin Email nahi hai. Sirf Store Admin hi yahan login kar sakta hai.";
-    render();
-    return;
+    render(); return;
   }
   S.busy = true; S.loginErr = ""; render();
-
   auth.signInWithEmailAndPassword(email, pass)
     .then(function(){ S.busy = false; toast("Admin login ho gaya!"); })
     .catch(function(err){
@@ -514,7 +678,6 @@ function addProduct(){
     .catch(handleFbError);
 }
 
-// SAFE FIX: Only adds missing default items — never wipes custom rates or uploaded photos!
 function seedDefaults(){
   var existingIds = {};
   S.products.forEach(function(p){ existingIds[String(p.id)] = true; });
@@ -561,9 +724,10 @@ function saveSettings(){
     storePhone: (document.getElementById("st_phone").value || "").replace(/\D/g, "").slice(-10),
     societies: document.getElementById("st_soc").value.split(",").map(function(s){return s.trim()}).filter(Boolean),
     tgToken: (document.getElementById("st_tg_tok").value || "").trim(),
-    tgChatId: (document.getElementById("st_tg_cid").value || "").trim()
+    tgChatId: (document.getElementById("st_tg_cid").value || "").trim(),
+    reminderMsg: S.settings.reminderMsg || DEFAULT_REMINDER
   };
-  db.collection("settings").doc("store").set(st)
+  db.collection("settings").doc("store").set(st, {merge: true})
     .then(function(){toast("✅ Sab Settings save ho gayi!")})
     .catch(handleFbError);
 }
@@ -593,6 +757,40 @@ function testTelegram(){
     });
 }
 
+function onCustSearch(v){
+  S.custQ = v || "";
+  renderCustomerListOnly();
+}
+
+function renderCustomerListOnly(){
+  var el = document.getElementById("cust-list-wrap");
+  if(!el) return;
+  var todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  var tsToday = todayStart.getTime();
+  var list = getFilteredCustomers();
+
+  if(!list.length){
+    el.innerHTML = '<div class="card mut" style="text-align:center">Is filter me koi customer nahi mila 🎉</div>';
+    return;
+  }
+
+  el.innerHTML = list.map(function(c){
+    var orderedToday = (c.lastOrderAt || 0) >= tsToday;
+    var remindedToday = (c.lastRemindedAt || 0) >= tsToday;
+    return '<div class="card">' +
+      '<div class="row sp"><div><b>👤 '+esc(c.name || "New User")+'</b> · <a href="tel:'+esc(c.phone)+'" style="color:var(--g2);font-weight:700;text-decoration:none">+91 '+esc(c.phone)+'</a></div>' +
+      (orderedToday ? '<span class="tag ok">✓ Aaj Order Kiya</span>' : '<span class="tag org">🔔 Aaj Order Nahi</span>') + '</div>' +
+      '<div class="mut" style="margin:4px 0">📍 '+(c.society ? esc(c.society)+', '+esc(c.flat) : 'Address abhi save nahi kiya')+'</div>' +
+      '<div class="mut" style="margin-bottom:8px">🛒 Orders: <b>'+(c.orderCount||0)+'</b> · Kul Kharidari: <b>₹'+(c.totalSpent||0)+'</b> · Last Order: <b>'+agoText(c.lastOrderAt)+'</b>' +
+      (remindedToday ? ' · <span style="color:var(--g2);font-weight:700">✓ Aaj Reminder Bheja</span>' : '') +
+      (c.reminderOptIn===false ? ' · <span style="color:var(--red)">🔕 Reminder OFF</span>' : '') + '</div>' +
+      '<div class="row">' +
+      '<button class="btn sm wa" onclick="sendCustomerReminder(\''+esc(c.phone)+'\',\''+esc(c.name||"")+'\',\'wa\')">💬 WhatsApp Reminder</button>' +
+      '<button class="btn sm blue" onclick="sendCustomerReminder(\''+esc(c.phone)+'\',\''+esc(c.name||"")+'\',\'sms\')">📩 SMS Reminder</button>' +
+      '<a class="btn sm ghost" href="tel:'+esc(c.phone)+'">📞 Call</a></div></div>';
+  }).join("");
+}
+
 function render(){
   if(!S.authReady){
     app.innerHTML = '<div class="login-box"><div style="font-size:42px">🧺</div><p class="mut" style="margin-top:10px">Admin session check ho raha hai...</p></div>';
@@ -618,17 +816,23 @@ function render(){
   }
 
   var todayStart = new Date(); todayStart.setHours(0,0,0,0);
-  var todayOrders = S.orders.filter(function(o){return (o.createdAt||0) >= todayStart.getTime()});
+  var tsToday = todayStart.getTime();
+  var todayOrders = S.orders.filter(function(o){return (o.createdAt||0) >= tsToday});
+  var deliveredToday = S.orders.filter(function(o){return o.status === 3 && (o.deliveredAt || o.createdAt || 0) >= tsToday});
   var pending = S.orders.filter(function(o){return o.status >= 0 && o.status < 3}).length;
   var revenue = todayOrders.filter(function(o){return o.status !== -1}).reduce(function(a,b){return a + (b.total||0)}, 0);
-  var codCash = todayOrders.filter(function(o){return o.status === 3 && o.payMethod === "Cash on Delivery"}).reduce(function(a,b){return a + (b.total||0)}, 0);
+  // BUG FIX: Match COD Cash by deliveredAt || createdAt so morning deliveries of last night's orders match Delivery App!
+  var codCash = deliveredToday.filter(function(o){return o.payMethod === "Cash on Delivery"}).reduce(function(a,b){return a + (b.total||0)}, 0);
+  var allCusts = getMergedCustomers();
 
   var h = '<div class="top"><div><b>🛡️ Taaza Tokri Admin</b><div style="font-size:11px;opacity:.9">'+esc(S.user.email)+'</div></div>' +
     '<div class="top-r"><span id="live-pill" class="pill">'+(S.connected?"🟢 LIVE":"⏳ WAIT")+'</span>' +
     '<button class="btn topbtn" onclick="doLogout()">Logout</button></div></div>' +
     '<div class="tabs">' +
     '<button id="tab-orders" class="tab '+(S.tab==="orders"?"on":"")+'" onclick="switchTab(\'orders\')">Orders ('+pending+')</button>' +
-    '<button class="tab '+(S.tab==="map"?"on":"")+'" onclick="switchTab(\'map\')">📍 Live Map</button>' +
+    '<button id="tab-customers" class="tab '+(S.tab==="customers"?"on":"")+'" onclick="switchTab(\'customers\')">👥 Users ('+allCusts.length+')</button>' +
+    '<button id="tab-feedback" class="tab '+(S.tab==="feedback"?"on":"")+'" onclick="switchTab(\'feedback\')">⭐ Feedback ('+(S.feedbacks.length+S.deliveryFeedbacks.length)+')</button>' +
+    '<button class="tab '+(S.tab==="map"?"on":"")+'" onclick="switchTab(\'map\')">📍 Map</button>' +
     '<button class="tab '+(S.tab==="products"?"on":"")+'" onclick="switchTab(\'products\')">Sabzi</button>' +
     '<button id="tab-staff" class="tab '+(S.tab==="staff"?"on":"")+'" onclick="switchTab(\'staff\')">Staff ('+S.staff.length+')</button>' +
     '<button class="tab '+(S.tab==="settings"?"on":"")+'" onclick="switchTab(\'settings\')">Settings</button>' +
@@ -647,7 +851,7 @@ function render(){
     h += '<div class="grid">' +
       '<div class="kpi"><b>'+todayOrders.length+'</b><small>Aaj Orders ('+pending+' pending)</small></div>' +
       '<div class="kpi"><b>₹'+revenue+'</b><small>Aaj Total Sales</small></div>' +
-      '<div class="kpi"><b>₹'+codCash+'</b><small>COD Cash Jama</small></div></div>' +
+      '<div class="kpi"><b>₹'+codCash+'</b><small>Aaj COD Cash Jama</small></div></div>' +
       '<div class="row" style="margin-bottom:12px">' +
       '<button class="btn sm '+(S.filter==="all"?"":"ghost")+'" onclick="S.filter=\'all\';render()">Sabhi</button>' +
       '<button class="btn sm '+(S.filter==="active"?"":"ghost")+'" onclick="S.filter=\'active\';render()">Pending</button>' +
@@ -667,6 +871,8 @@ function render(){
           '<div class="mut" style="margin:4px 0">📍 '+esc(o.society)+', '+esc(o.flat)+' · 🕒 '+esc(o.slot)+' · '+esc(o.payMethod)+'</div>' +
           '<div class="row" style="margin:6px 0">' +
           (o.deliveredBy ? '<span class="tag">🛵 '+esc(o.deliveredBy)+'</span>' : '') +
+          (o.feedbackGiven ? '<span class="tag ok">⭐ Sabzi '+o.foodRating+'/5 · Deliv '+o.deliveryRating+'/5</span>' : '') +
+          (o.deliveryFeedback ? '<span class="tag org">📝 '+esc(o.deliveryFeedback.tag)+'</span>' : '') +
           (hasCustPin ? '<a class="tag blue" style="text-decoration:none" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination='+o.customerLoc.lat+','+o.customerLoc.lng+'">🏠 Customer GPS Pin ↗</a>' : '') +
           (hasDelivPin ? '<button class="btn sm blue" onclick="focusOnMap('+o.deliveryLoc.lat+','+o.deliveryLoc.lng+')">🛵 Live Track</button>' : '') +
           '</div>' +
@@ -680,6 +886,79 @@ function render(){
             return '<button class="'+(st.v===-1?"cancel ":"")+(o.status===st.v?"on":"")+'" onclick="setOrderStatus(\''+esc(o.id)+'\','+st.v+')">'+st.l+'</button>';
           }).join("") + '</div></div>';
       }).join("");
+    }
+  }
+  else if(S.tab === "customers"){
+    var orderedTodayCount = allCusts.filter(function(c){return (c.lastOrderAt||0) >= tsToday}).length;
+    var forgotCount = allCusts.filter(function(c){return c.reminderOptIn !== false && (c.lastOrderAt||0) < tsToday}).length;
+
+    h += '<div class="grid">' +
+      '<div class="kpi"><b>'+allCusts.length+'</b><small>Kul Saved Numbers</small></div>' +
+      '<div class="kpi"><b>'+orderedTodayCount+'</b><small>Aaj Order Kiya</small></div>' +
+      '<div class="kpi warn"><b>'+forgotCount+'</b><small>Aaj Bhool Gaye</small></div></div>' +
+
+      '<div class="card"><h3 style="margin-bottom:6px">🔔 Daily Reminder Message (SMS & WhatsApp)</h3>' +
+      '<p class="mut" style="font-size:12px;margin-bottom:6px"><code>{name}</code> ki jagah customer ka naam aur <code>{link}</code> ki jagah aapki website link apne aap lag jayegi.</p>' +
+      '<textarea id="rem_tpl" rows="2">'+esc(S.settings.reminderMsg || DEFAULT_REMINDER)+'</textarea>' +
+      '<div class="row">' +
+      '<button class="btn sm" onclick="saveReminderTemplate()">Message Save Karein</button>' +
+      '<button class="btn sm blue" onclick="bulkSmsReminder()">📩 Sabko Bulk SMS Bhejein</button>' +
+      '<button class="btn sm ghost" onclick="copyFilteredNumbers()">📋 Numbers Copy</button></div></div>' +
+
+      '<input type="search" placeholder="🔍 Naam, Mobile Number ya Society search karein..." value="'+esc(S.custQ)+'" oninput="onCustSearch(this.value)">' +
+      '<div class="row" style="margin-bottom:12px">' +
+      '<button class="btn sm '+(S.custFilter==="forgot"?"":"ghost")+'" onclick="S.custFilter=\'forgot\';render()">🔔 Aaj Order Nahi ('+forgotCount+')</button>' +
+      '<button class="btn sm '+(S.custFilter==="inactive2"?"":"ghost")+'" onclick="S.custFilter=\'inactive2\';render()">📅 2+ Din Inactive</button>' +
+      '<button class="btn sm '+(S.custFilter==="all"?"":"ghost")+'" onclick="S.custFilter=\'all\';render()">👥 Sabhi ('+allCusts.length+')</button></div>' +
+      '<div id="cust-list-wrap"></div>';
+  }
+  else if(S.tab === "feedback"){
+    var avgFood = S.feedbacks.length ? (S.feedbacks.reduce(function(a,b){return a+(b.foodRating||0)},0)/S.feedbacks.length).toFixed(1) : "—";
+    var avgDeliv = S.feedbacks.length ? (S.feedbacks.reduce(function(a,b){return a+(b.deliveryRating||0)},0)/S.feedbacks.length).toFixed(1) : "—";
+
+    h += '<div class="grid">' +
+      '<div class="kpi"><b>⭐ '+avgFood+'</b><small>Sabzi Quality Avg</small></div>' +
+      '<div class="kpi"><b>🛵 '+avgDeliv+'</b><small>Delivery Avg</small></div>' +
+      '<div class="kpi"><b>'+S.deliveryFeedbacks.length+'</b><small>Delivery Notes</small></div></div>' +
+      '<div class="row" style="margin-bottom:12px">' +
+      '<button class="btn sm '+(S.fbFilter==="customer"?"":"ghost")+'" onclick="S.fbFilter=\'customer\';render()">👤 Customer Feedback ('+S.feedbacks.length+')</button>' +
+      '<button class="btn sm '+(S.fbFilter==="delivery"?"":"ghost")+'" onclick="S.fbFilter=\'delivery\';render()">🛵 Delivery Boy Feedback ('+S.deliveryFeedbacks.length+')</button></div>';
+
+    if(S.fbFilter === "customer"){
+      if(!S.feedbacks.length){
+        h += '<div class="card mut" style="text-align:center">Abhi tak koi customer feedback nahi aaya hai.</div>';
+      } else {
+        h += S.feedbacks.map(function(f){
+          var dt = f.createdAt ? new Date(f.createdAt).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "";
+          var replyMsg = encodeURIComponent("Namaste " + (f.customerName||"") + " ji, aapke Taaza Tokri feedback ke liye dhanyawad! Hum aapki seva ko aur behtar banayenge.");
+          return '<div class="card">' +
+            '<div class="row sp"><b>👤 '+esc(f.customerName||"Customer")+(f.orderId?' · #'+esc(f.orderId):' · General')+'</b>' +
+            '<span class="mut">'+dt+'</span></div>' +
+            '<div class="mut" style="margin:4px 0">📞 '+esc(f.phone)+(f.society?' · 📍 '+esc(f.society):'')+(f.deliveredBy?' · 🛵 '+esc(f.deliveredBy):'')+'</div>' +
+            '<div class="row" style="margin:6px 0">' +
+            '<span class="tag ok">🥬 Sabzi: '+f.foodRating+'/5 ⭐</span>' +
+            '<span class="tag blue">🛵 Delivery: '+f.deliveryRating+'/5 ⭐</span></div>' +
+            ((f.tags||[]).length ? '<div class="row" style="margin:6px 0">' + f.tags.map(function(t){return '<span class="tag">'+esc(t)+'</span>'}).join("") + '</div>' : '') +
+            (f.note ? '<div style="background:var(--bg);padding:9px 11px;border-radius:10px;font-size:13px;margin:6px 0">"'+esc(f.note)+'"</div>' : '') +
+            (f.phone ? '<div class="row" style="margin-top:8px"><a class="btn sm wa" target="_blank" href="https://wa.me/91'+esc(f.phone)+'?text='+replyMsg+'">💬 WhatsApp Reply</a>' +
+              '<a class="btn sm ghost" href="tel:'+esc(f.phone)+'">📞 Call</a></div>' : '') +
+            '</div>';
+        }).join("");
+      }
+    } else {
+      if(!S.deliveryFeedbacks.length){
+        h += '<div class="card mut" style="text-align:center">Abhi tak delivery boys ki taraf se koi feedback note nahi aaya hai.</div>';
+      } else {
+        h += S.deliveryFeedbacks.map(function(df){
+          var dt = df.createdAt ? new Date(df.createdAt).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "";
+          return '<div class="card">' +
+            '<div class="row sp"><b>🛵 '+esc(df.by)+' · #'+esc(df.orderId)+'</b><span class="mut">'+dt+'</span></div>' +
+            '<div class="mut" style="margin:4px 0">👤 '+esc(df.customerName)+' · 📍 '+esc(df.society)+', '+esc(df.flat)+' · 📞 '+esc(df.phone)+'</div>' +
+            '<div style="margin:6px 0"><span class="tag org">'+esc(df.tag)+'</span></div>' +
+            (df.note ? '<div style="background:var(--bg);padding:9px 11px;border-radius:10px;font-size:13px">"'+esc(df.note)+'"</div>' : '') +
+            '</div>';
+        }).join("");
+      }
     }
   }
   else if(S.tab === "map"){
@@ -735,11 +1014,14 @@ function render(){
       h += '<div class="card mut" style="text-align:center">Abhi koi delivery boy add nahi hai.</div>';
     } else {
       h += S.staff.map(function(st){
-        var doneCount = todayOrders.filter(function(o){return o.status===3 && o.deliveredBy===st.email}).length;
-        var staffCod = todayOrders.filter(function(o){return o.status===3 && o.payMethod==="Cash on Delivery" && o.deliveredBy===st.email}).reduce(function(a,b){return a+(b.total||0)},0);
+        var stEm = (st.email || st.id || "").toLowerCase();
+        var doneCount = deliveredToday.filter(function(o){return (o.deliveredBy||"").toLowerCase()===stEm}).length;
+        var staffCod = deliveredToday.filter(function(o){return o.payMethod==="Cash on Delivery" && (o.deliveredBy||"").toLowerCase()===stEm}).reduce(function(a,b){return a+(b.total||0)},0);
+        var stFbs = S.feedbacks.filter(function(f){return (f.deliveredBy||"").toLowerCase()===stEm && f.deliveryRating});
+        var stAvg = stFbs.length ? (stFbs.reduce(function(a,b){return a+b.deliveryRating},0)/stFbs.length).toFixed(1) : "—";
         return '<div class="card row sp"><div><b>🛵 '+esc(st.name)+'</b>' +
-          '<div class="mut">'+esc(st.email)+(st.phone?' · '+esc(st.phone):'')+'</div>' +
-          '<div class="mut" style="margin-top:4px">Aaj Delivered: <b>'+doneCount+'</b> · COD Cash: <b style="color:var(--g2)">₹'+staffCod+'</b></div></div>' +
+          '<div class="mut">'+esc(stEm)+(st.phone?' · '+esc(st.phone):'')+'</div>' +
+          '<div class="mut" style="margin-top:4px">Aaj Delivered: <b>'+doneCount+'</b> · COD Cash: <b style="color:var(--g2)">₹'+staffCod+'</b> · Rating: <b>⭐ '+stAvg+'</b></div></div>' +
           '<button class="btn sm danger" onclick="removeDeliveryBoy(\''+esc(st.id)+'\')">Remove</button></div>';
       }).join("");
     }
@@ -767,9 +1049,8 @@ function render(){
 
   h += '</div>';
   app.innerHTML = h;
-  if(S.tab === "map"){
-    updateAdminMap();
-  }
+  if(S.tab === "map") updateAdminMap();
+  else if(S.tab === "customers") renderCustomerListOnly();
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

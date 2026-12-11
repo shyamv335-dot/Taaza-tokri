@@ -1,4 +1,4 @@
-const CACHE = 'taaza-tokri-v6';
+const CACHE = 'taaza-tokri-v8';
 const CORE = [
   './',
   './index.html',
@@ -25,14 +25,11 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  const url = e.request.url;
-  if (
-    url.includes('firestore.googleapis.com') ||
-    url.includes('identitytoolkit.googleapis.com') ||
-    url.includes('securetoken.googleapis.com') ||
-    url.includes('api.telegram.org') ||
-    url.includes('openstreetmap.org')
-  ) return;
+  try {
+    if (new URL(e.request.url).origin !== self.location.origin) return;
+  } catch (err) {
+    return;
+  }
   e.respondWith(
     fetch(e.request).then(res => {
       if (res && res.status === 200 && res.type === 'basic') {

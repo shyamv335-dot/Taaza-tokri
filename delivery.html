@@ -32,6 +32,8 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"S
 .chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}
 .chip{padding:7px 13px;border-radius:20px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
 .chip.on{background:var(--o);color:#fff;border-color:var(--o)}
+.tag-btn{padding:7px 11px;border-radius:16px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:12px;font-weight:600;cursor:pointer}
+.tag-btn.on{background:var(--o);color:#fff;border-color:var(--o)}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:15px;padding:14px;margin-bottom:12px}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sp{justify-content:space-between}
@@ -54,7 +56,7 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"S
 .pill{padding:4px 8px;border-radius:8px;font-size:11px;font-weight:700;background:#fff;color:#241912}
 .st-tag{padding:3px 8px;border-radius:8px;font-size:11px;font-weight:700;background:var(--bg);color:var(--o);border:1px solid var(--bd)}
 .st-tag.done{color:var(--g)}
-input{width:100%;padding:12px;border-radius:11px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px;margin:6px 0}
+input,textarea{width:100%;padding:12px;border-radius:11px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px;margin:6px 0;font-family:inherit}
 .login-box{max-width:350px;margin:60px auto;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:24px;text-align:center}
 .err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:11px;margin-bottom:12px;font-size:13px;text-align:left}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;display:none;align-items:center;justify-content:center;padding:14px}
@@ -69,6 +71,7 @@ input{width:100%;padding:12px;border-radius:11px;border:1px solid var(--bd);back
 <body>
 <div id="app" class="wrap"></div>
 
+<!-- Map Preview Modal -->
 <div id="map-modal" class="modal" onclick="if(event.target===this)closeMapModal()">
   <div class="modal-box">
     <div class="modal-head">
@@ -77,6 +80,17 @@ input{width:100%;padding:12px;border-radius:11px;border:1px solid var(--bd);back
     </div>
     <div id="modal-map"></div>
     <div style="padding:12px" id="modal-foot"></div>
+  </div>
+</div>
+
+<!-- Delivery Complete & Feedback Modal -->
+<div id="fb-modal" class="modal" onclick="if(event.target===this)closeFbModal()">
+  <div class="modal-box">
+    <div class="modal-head" style="background:var(--g)">
+      <b id="fb-modal-title">✅ Delivery Confirm & Feedback</b>
+      <button class="btn topbtn" onclick="closeFbModal()">✕ Band</button>
+    </div>
+    <div style="padding:14px" id="fb-modal-body"></div>
   </div>
 </div>
 
@@ -97,20 +111,19 @@ var FIREBASE_CONFIG = {
   measurementId: "G-8489KNM9CM"
 };
 
-var db = null;
-var auth = null;
-var fbError = "";
+var fbApp = null, db = null, auth = null, fbError = "";
 try {
   if (window.firebase) {
-    firebase.initializeApp(FIREBASE_CONFIG);
-    auth = firebase.auth();
-    db = firebase.firestore();
+    fbApp = firebase.apps.find(function(a){return a.name === "ttDelivery"}) || firebase.initializeApp(FIREBASE_CONFIG, "ttDelivery");
+    auth = fbApp.auth();
+    db = fbApp.firestore();
   }
 } catch(e) {
   fbError = "Firebase connect nahi hua: " + e.message;
 }
 
 var STATUS_NAMES = {0:"New / Confirmed", 1:"Packed (Ready)", 2:"Out for Delivery", 3:"Delivered", "-1":"Cancelled"};
+var DELIV_TAGS = ["Smooth Delivery 👍", "Guard/Gate Par Diya 🚪", "Phone Nahi Uthaya 📞", "Address/Pin Issue 📍", "Cash Change Issue 💵", "Customer Wait Karwaya ⏳"];
 
 var S = {
   authReady: false,
@@ -124,7 +137,13 @@ var S = {
   gpsOn: false,
   myLat: null,
   myLng: null,
-  lastSent: 0
+  lastSent: 0,
+  // Delivery feedback modal state
+  fbOrderId: "",
+  fbMode: "complete", // complete | noteOnly
+  fbIsCod: false,
+  fbAmount: 0,
+  fbTag: "Smooth Delivery 👍"
 };
 
 var unsub = null;
@@ -152,7 +171,7 @@ function calcDistText(lat1, lng1, lat2, lng2){
 
 function ordersSignature(list){
   return list.map(function(o){
-    return o.id+":"+o.status+":"+(o.deliveredBy||"")+":"+(o.total||0);
+    return o.id+":"+o.status+":"+(o.deliveredBy||"")+":"+(o.total||0)+":"+(o.deliveryFeedback?o.deliveryFeedback.tag:"");
   }).join("|");
 }
 
@@ -288,11 +307,103 @@ function closeMapModal(){
   if(modalMap){ try{modalMap.remove()}catch(e){} modalMap=null; modalDelivM=null; modalCustM=null; }
 }
 
+// ================= DELIVERY FEEDBACK & COMPLETE MODAL =================
+function openDeliverModal(orderId, isCod, amount, mode){
+  var ord = S.orders.find(function(o){return o.id === orderId});
+  if(!ord) return;
+  S.fbOrderId = orderId;
+  S.fbIsCod = !!isCod;
+  S.fbAmount = Number(amount) || ord.total || 0;
+  S.fbMode = mode || "complete";
+  S.fbTag = (ord.deliveryFeedback && ord.deliveryFeedback.tag) ? ord.deliveryFeedback.tag : DELIV_TAGS[0];
+  var prevNote = (ord.deliveryFeedback && ord.deliveryFeedback.note) ? ord.deliveryFeedback.note : "";
+
+  document.getElementById("fb-modal-title").textContent = S.fbMode === "complete"
+    ? "✅ Deliver Confirm (#" + orderId + ")"
+    : "📝 Delivery Feedback (#" + orderId + ")";
+
+  var body = document.getElementById("fb-modal-body");
+  body.innerHTML =
+    (S.fbMode === "complete"
+      ? (S.fbIsCod
+          ? '<div class="pay-cod" style="width:100%;text-align:center">💵 Confirm karein: ₹'+S.fbAmount+' CASH le liya hai!</div>'
+          : '<div class="pay-upi" style="width:100%;text-align:center">📱 UPI Order · ₹'+S.fbAmount+'</div>')
+      : '') +
+    '<div class="mut" style="margin:6px 0 8px"><b>Delivery ka anubhav chunein (Admin ko dikhega):</b></div>' +
+    '<div class="row" style="margin-bottom:10px">' + DELIV_TAGS.map(function(t, i){
+      return '<button id="dt_'+i+'" type="button" class="tag-btn '+(S.fbTag===t?'on':'')+'" onclick="pickDelivTag('+i+')">'+esc(t)+'</button>';
+    }).join("") + '</div>' +
+    '<textarea id="deliv_fb_note" rows="3" placeholder="Koi note likhein (jaise: Guard ko diya, Customer ne agle din palak manga)...">'+esc(prevNote)+'</textarea>' +
+    '<button class="btn green full" style="margin-top:6px" onclick="confirmDeliverWithFeedback()">' +
+    (S.fbMode === "complete" ? '✅ Deliver Ho Gaya & Feedback Save' : '💾 Delivery Feedback Save Karein') + '</button>';
+
+  document.getElementById("fb-modal").classList.add("open");
+}
+
+function pickDelivTag(idx){
+  S.fbTag = DELIV_TAGS[idx];
+  DELIV_TAGS.forEach(function(t, i){
+    var b = document.getElementById("dt_" + i);
+    if(b) b.classList.toggle("on", i === idx);
+  });
+}
+
+function closeFbModal(){
+  document.getElementById("fb-modal").classList.remove("open");
+}
+
+function confirmDeliverWithFeedback(){
+  var id = S.fbOrderId;
+  var ord = S.orders.find(function(o){return o.id === id});
+  if(!ord || !db || !S.user) return;
+  var note = (document.getElementById("deliv_fb_note").value || "").trim();
+  var email = S.user.email.toLowerCase();
+  var now = Date.now();
+  var fbObj = { tag: S.fbTag, note: note, by: email, at: now };
+
+  var batch = db.batch();
+  // Save to delivery_feedback collection for Admin Feedback dashboard
+  batch.set(db.collection("delivery_feedback").doc(id), {
+    id: id,
+    orderId: id,
+    customerName: ord.customerName || "",
+    phone: ord.phone || "",
+    society: ord.society || "",
+    flat: ord.flat || "",
+    tag: S.fbTag,
+    note: note,
+    by: email,
+    createdAt: now
+  }, {merge: true});
+
+  if(S.fbMode === "complete"){
+    batch.update(db.collection("orders").doc(id), {
+      status: 3,
+      deliveredBy: email,
+      deliveredAt: now,
+      codCollected: S.fbIsCod ? S.fbAmount : 0,
+      deliveryFeedback: fbObj
+    });
+  } else {
+    batch.update(db.collection("orders").doc(id), {
+      deliveryFeedback: fbObj
+    });
+  }
+
+  batch.commit().then(function(){
+    closeFbModal();
+    toast(S.fbMode === "complete" ? "✅ Order Delivered & Feedback Save!" : "📝 Delivery Feedback save ho gaya!");
+  }).catch(function(err){
+    closeFbModal();
+    handleFbError(err);
+  });
+}
+
 // ================= FIREBASE & ORDERS =================
 function handleFbError(err){
   if(err && err.code === "permission-denied"){
     var em = S.user ? S.user.email : "";
-    fbError = "Access Denied! Admin Panel → Staff tab me apna email (" + em + ") add karwayein aur Firestore Rules publish karwayein.";
+    fbError = "Access Denied! Admin Panel → Staff tab me apna email (" + em + ") add karwayein aur updated Firestore Rules publish karwayein.";
   } else {
     fbError = "Error: " + (err ? err.message : "");
   }
@@ -310,7 +421,6 @@ function startOrders(){
     var hasActiveRide = S.orders.some(function(o){return o.status === 2 && o.deliveredBy && o.deliveredBy.toLowerCase() === myEmail});
     if(hasActiveRide && !S.gpsOn) startGps(true);
 
-    // BUG FIX: Don't re-render DOM every 8 sec when only GPS coordinates changed!
     var sig = ordersSignature(S.orders);
     if(sig !== lastRenderSig){
       lastRenderSig = sig;
@@ -324,8 +434,8 @@ function startOrders(){
 if(auth){
   auth.onAuthStateChanged(function(user){
     fbError = "";
-    if(user){
-      var email = (user.email || "").toLowerCase();
+    if(user && user.email){
+      var email = user.email.toLowerCase();
       if(email === ADMIN_EMAIL.toLowerCase()){
         S.authReady = true; S.user = user; S.loginErr = "";
         lastRenderSig = "";
@@ -333,7 +443,6 @@ if(auth){
         render();
         return;
       }
-      // Verify staff doc exists before allowing delivery access
       db.collection("staff").doc(email).get().then(function(doc){
         S.authReady = true;
         if(doc.exists){
@@ -347,7 +456,6 @@ if(auth){
         }
         render();
       }).catch(function(){
-        // Fallback if old rules haven't added staff self-read yet — still allow orders load
         S.authReady = true; S.user = user; S.loginErr = "";
         lastRenderSig = "";
         startOrders();
@@ -408,22 +516,6 @@ function markOut(id){
     toast("🛵 Out for Delivery! Live GPS tracking chalu ho gayi.");
     startGps(true);
     setTimeout(function(){ pushLiveLocation(true); }, 1500);
-  }).catch(handleFbError);
-}
-
-function markDelivered(id, isCod, amount){
-  var msg = isCod
-    ? "Kya aapne ₹" + amount + " CASH le liya aur sabzi deliver kar di?"
-    : "Kya ye UPI order (#" + id + ") deliver ho gaya?";
-  if(!confirm(msg)) return;
-  var email = S.user ? S.user.email.toLowerCase() : "";
-  db.collection("orders").doc(id).update({
-    status: 3,
-    deliveredBy: email,
-    deliveredAt: Date.now(),
-    codCollected: isCod ? Number(amount) : 0
-  }).then(function(){
-    toast("✅ Order Delivered! Bahut badhiya.");
   }).catch(handleFbError);
 }
 
@@ -520,7 +612,7 @@ function render(){
         '<span class="st-tag '+(o.status===3?"done":"")+'">'+esc(STATUS_NAMES[o.status]||"")+'</span></div>' +
 
         '<div class="mut" style="margin-top:6px">👤 <b>'+esc(o.customerName)+'</b> · #'+esc(o.id)+' · 🕒 '+esc(o.slot)+'</div>' +
-        (hasPin ? '<div class="gps-badge">📍 Exact GPS Pin'+(dist?' · '+esc(dist):'')+'</div>' : '<div class="mut" style="font-size:12px;margin-top:4px">⚠️ Customer ne GPS pin share nahi kiya (Society search)</div>') +
+        (hasPin ? '<div class="gps-badge">📍 Exact GPS Pin'+(dist?' · '+esc(dist):'')+'</div>' : '<div class="mut" style="font-size:12px;margin-top:4px">⚠️ Customer ne GPS pin share nahi kiya</div>') +
         '<div>' +
         (isCod
           ? '<div class="pay-cod">💵 CASH LENA HAI: ₹'+o.total+'</div>'
@@ -541,8 +633,10 @@ function render(){
         (o.status === 0 || o.status === 1
           ? '<button class="btn full" onclick="markOut(\''+esc(o.id)+'\')">🛵 Nikal Gaya (Out for Delivery)</button>'
           : (o.status === 2
-            ? '<button class="btn green full" onclick="markDelivered(\''+esc(o.id)+'\','+(isCod?'true':'false')+','+o.total+')">✅ Deliver Ho Gaya'+(isCod?' (₹'+o.total+' Cash Liya)':'')+'</button>'
-            : '<div class="mut" style="text-align:center;color:var(--g);font-weight:700">✅ Delivered'+(o.deliveredBy?' by '+esc(o.deliveredBy):'')+'</div>')) +
+            ? '<button class="btn green full" onclick="openDeliverModal(\''+esc(o.id)+'\','+(isCod?'true':'false')+','+o.total+',\'complete\')">✅ Deliver Ho Gaya'+(isCod?' (₹'+o.total+' Cash Liya)':'')+'</button>'
+            : '<div class="row sp" style="margin-top:4px">' +
+              '<span class="mut" style="color:var(--g);font-weight:700">✅ Delivered'+(o.deliveryFeedback?' · '+esc(o.deliveryFeedback.tag):'')+'</span>' +
+              '<button class="btn sm ghost" onclick="openDeliverModal(\''+esc(o.id)+'\','+(isCod?'true':'false')+','+o.total+',\'noteOnly\')">📝 '+(o.deliveryFeedback?'Note Edit':'Feedback')+'</button></div>')) +
         '</div>';
     }).join("");
   }
