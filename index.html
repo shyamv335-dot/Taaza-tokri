@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Taaza Tokri</title>
+<meta name="theme-color" content="#2e7d32">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#f6f8f4;--card:#fff;--tx:#1b2a1b;--mut:#6b7a6b;--g:#2e7d32;--o:#ff8f00;--bd:#e1e8dd;--red:#c62828}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a12;--card:#1c261c;--tx:#eaf2ea;--mut:#9bad9b;--g:#66bb6a;--o:#ffb040;--bd:#2c3a2c;--red:#ef5350}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center}
+#app{width:100%;max-width:440px;height:100%;display:flex;flex-direction:column;position:relative;background:var(--bg)}
+.top{padding:14px 16px;background:var(--g);color:#fff;font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top small{font-weight:400;font-size:12px;opacity:.92;display:block}
+.top-act{font-size:13px;background:rgba(255,255,255,.18);border:0;color:#fff;padding:6px 10px;border-radius:10px;cursor:pointer;font-weight:600}
+.body{flex:1;overflow-y:auto;padding:14px 14px 96px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px}
+.sp{justify-content:space-between}
+.emo{font-size:32px;width:52px;height:52px;border-radius:12px;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mut{color:var(--mut);font-size:13px}
+.btn{background:var(--g);color:#fff;border:0;border-radius:12px;padding:13px 14px;font-size:15px;font-weight:600;width:100%;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{width:auto;padding:7px 14px;font-size:14px}
+.btn.ghost{background:transparent;color:var(--g);border:1px solid var(--g)}
+.btn.upi{background:#5f259f;margin-top:8px}
+input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:15px;margin:6px 0}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{width:30px;height:30px;border-radius:50%;border:1px solid var(--g);background:transparent;color:var(--g);font-size:18px;cursor:pointer;line-height:1}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+.chip{padding:7px 14px;border-radius:20px;border:1px solid var(--bd);background:var(--card);color:var(--tx);white-space:nowrap;font-size:14px;cursor:pointer}
+.chip.on{background:var(--g);color:#fff;border-color:var(--g)}
+.banner{background:var(--o);color:#1b1200;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-weight:600;font-size:14px}
+.err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px}
+.bar{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;background:var(--card);border-top:1px solid var(--bd)}
+.opt{border:2px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:8px;background:var(--card);cursor:pointer}
+.opt.on{border-color:var(--g)}
+.price{font-weight:700;color:var(--g)}
+.step{display:flex;gap:10px;align-items:center;margin:10px 0}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--bd);flex-shrink:0}
+.dot.on{background:var(--g)}
+.dot.cancel{background:var(--red)}
+.center{text-align:center;padding-top:34px}
+.badge{display:inline-block;padding:3px 8px;border-radius:8px;font-size:11px;font-weight:700}
+.badge.out{background:#ffebee;color:var(--red)}
+.toast{position:absolute;top:12px;left:12px;right:12px;background:#1b2a1b;color:#fff;padding:12px 14px;border-radius:12px;font-size:14px;z-index:99;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBlcshVANH1MLoNAci9yXzPFP5YT0583uY",
+  authDomain: "taaza-tokri-d3ba0.firebaseapp.com",
+  projectId: "taaza-tokri-d3ba0",
+  storageBucket: "taaza-tokri-d3ba0.firebasestorage.app",
+  messagingSenderId: "892497217529",
+  appId: "1:892497217529:web:0998242f7dbce1c185df28",
+  measurementId: "G-8489KNM9CM"
+};
+
+var db = null;
+var fbError = "";
+try {
+  if (window.firebase) {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore();
+  }
+} catch(e) {
+  fbError = "Firebase connect nahi hua: " + e.message;
+}
+
+var DEFAULT_PRODUCTS = [
+  {id:"1",name:"Tamatar",emoji:"🍅",price:30,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"2",name:"Aloo",emoji:"🥔",price:25,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"3",name:"Pyaaz",emoji:"🧅",price:32,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"4",name:"Palak",emoji:"🥬",price:20,unit:"kg",step:0.5,category:"Patte",inStock:true},
+  {id:"5",name:"Bhindi",emoji:"🌿",price:50,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"6",name:"Gajar",emoji:"🥕",price:40,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"7",name:"Dhaniya",emoji:"🌱",price:15,unit:"gaddi",step:1,category:"Patte",inStock:true},
+  {id:"8",name:"Kela",emoji:"🍌",price:55,unit:"dozen",step:0.5,category:"Fruits",inStock:true},
+  {id:"9",name:"Seb",emoji:"🍎",price:160,unit:"kg",step:0.5,category:"Fruits",inStock:true},
+  {id:"10",name:"Nimbu",emoji:"🍋",price:60,unit:"kg",step:0.5,category:"Fruits",inStock:true}
+];
+
+var DEFAULT_SETTINGS = {
+  banner: "🔥 Aaj ki best deal: Palak ₹20/kg · ₹200+ par delivery free",
+  minOrder: 150,
+  freeDeliveryAbove: 200,
+  deliveryFee: 25,
+  upiId: "taazatokri@upi",
+  upiName: "Taaza Tokri",
+  societies: ["Green Valley Apartments", "Shanti Residency", "Sunrise Heights"]
+};
+
+var savedUser = JSON.parse(localStorage.getItem("tt_user") || "{}");
+var S = {
+  scr: (savedUser.phone && savedUser.society && savedUser.flat) ? "home" : "login",
+  phone: savedUser.phone || "",
+  name: savedUser.name || "",
+  society: savedUser.society || "",
+  flat: savedUser.flat || "",
+  otpSent: false,
+  cat: "Sab",
+  cart: JSON.parse(localStorage.getItem("tt_cart") || "{}"),
+  slot: "Subah 6-8",
+  pay: "UPI",
+  activeOrderId: localStorage.getItem("tt_last_order") || "",
+  products: DEFAULT_PRODUCTS.slice(),
+  settings: Object.assign({}, DEFAULT_SETTINGS),
+  orders: []
+};
+
+var app = document.getElementById("app");
+var STATUS_LABELS = ["Order confirm", "Pack ho raha hai", "Delivery ke liye nikla", "Deliver ho gaya"];
+
+function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
+function unitText(u){return u==="dozen"?"दर्जन":u==="gaddi"?"गड्डी":u==="piece"?"पीस":"kg"}
+function stepHint(p){
+  if(p.unit==="kg") return (p.step*1000)+"g प्रति स्टेप";
+  if(p.unit==="dozen") return "आधा दर्जन (6 पीस) प्रति स्टेप";
+  return p.step+" "+unitText(p.unit)+" प्रति स्टेप";
+}
+function qtyLabel(p, steps){
+  var q = Number((steps * p.step).toFixed(2));
+  if(p.unit==="kg" && q < 1) return Math.round(q*1000)+"g";
+  return q+" "+unitText(p.unit);
+}
+function itemById(id){return S.products.find(function(x){return String(x.id)===String(id)})}
+function saveUserLocal(){localStorage.setItem("tt_user", JSON.stringify({phone:S.phone,name:S.name,society:S.society,flat:S.flat}))}
+function saveCartLocal(){localStorage.setItem("tt_cart", JSON.stringify(S.cart))}
+
+function total(){
+  var t = 0;
+  for(var id in S.cart){
+    var p = itemById(id);
+    if(p && S.cart[id] > 0) t += Math.round(S.cart[id] * p.step * p.price);
+  }
+  return t;
+}
+function count(){
+  var c = 0;
+  for(var id in S.cart){ if(S.cart[id] > 0 && itemById(id)) c++; }
+  return c;
+}
+function fee(){
+  var t = total();
+  if(t === 0) return 0;
+  return t >= Number(S.settings.freeDeliveryAbove) ? 0 : Number(S.settings.deliveryFee);
+}
+function go(scr){S.scr = scr; render()}
+function add(id, delta){
+  S.cart[id] = Math.max(0, (S.cart[id] || 0) + delta);
+  if(S.cart[id] === 0) delete S.cart[id];
+  saveCartLocal();
+  render();
+}
+function toast(msg){
+  var d = document.createElement("div");
+  d.className = "toast";
+  d.textContent = msg;
+  app.appendChild(d);
+  setTimeout(function(){d.remove()}, 2400);
+}
+
+function handleFbError(err){
+  if(err && err.code === "permission-denied"){
+    fbError = "Firebase Firestore Rules blocked hain! Firebase Console > Firestore > Rules me 'allow read, write: if true;' karke Publish karein.";
+  } else {
+    fbError = "Network/Firebase error: " + (err ? err.message : "");
+  }
+  render();
+}
+
+function initData(){
+  if(!db) return;
+  db.collection("products").onSnapshot(function(snap){
+    fbError = "";
+    if(!snap.empty){
+      S.products = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+      S.products.sort(function(a,b){return (a.name||"").localeCompare(b.name||"")});
+      render();
+    }
+  }, handleFbError);
+
+  db.collection("settings").doc("store").onSnapshot(function(doc){
+    if(doc.exists){
+      S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data());
+      render();
+    }
+  }, handleFbError);
+
+  watchMyOrders();
+}
+
+var unsubOrders = null;
+function watchMyOrders(){
+  if(!S.phone || !db) return;
+  if(unsubOrders) unsubOrders();
+  unsubOrders = db.collection("orders").where("phone","==",S.phone).onSnapshot(function(snap){
+    S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
+    render();
+  }, handleFbError);
+}
+
+function placeOrder(){
+  if(!db){toast("Internet / Firebase connected nahi hai");return;}
+  var itemsList = [];
+  for(var id in S.cart){
+    var p = itemById(id);
+    if(p && S.cart[id] > 0){
+      itemsList.push({
+        id: p.id,
+        name: p.name,
+        emoji: p.emoji,
+        qtyLabel: qtyLabel(p, S.cart[id]),
+        price: p.price,
+        lineTotal: Math.round(S.cart[id] * p.step * p.price)
+      });
+    }
+  }
+  if(!itemsList.length){toast("Cart khaali hai");return;}
+
+  var orderId = "TT" + String(Date.now()).slice(-6);
+  var sub = total();
+  var df = fee();
+  var order = {
+    id: orderId,
+    phone: S.phone,
+    customerName: S.name || "Customer",
+    society: S.society,
+    flat: S.flat,
+    items: itemsList,
+    subtotal: sub,
+    deliveryFee: df,
+    total: sub + df,
+    slot: S.slot,
+    payMethod: S.pay,
+    status: 0,
+    createdAt: Date.now()
+  };
+
+  toast("Order bhej rahe hain...");
+  db.collection("orders").doc(orderId).set(order).then(function(){
+    S.activeOrderId = orderId;
+    localStorage.setItem("tt_last_order", orderId);
+    S.cart = {};
+    saveCartLocal();
+    go("done");
+  }).catch(function(err){
+    handleFbError(err);
+    toast("Order fail: " + err.message);
+  });
+}
+
+function doLogin(){
+  var p = (document.getElementById("ph").value || "").replace(/\D/g, "");
+  if(p.length !== 10){toast("Sahi 10 digit mobile number daalo");return;}
+  S.phone = p;
+  if(!S.otpSent){
+    S.otpSent = true;
+    toast("Demo OTP: 1234 (koi bhi 4 digit)");
+    render();
+    return;
+  }
+  var ot = (document.getElementById("ot").value || "").replace(/\D/g, "");
+  if(ot.length !== 4){toast("4 digit OTP daalo");return;}
+  S.otpSent = false;
+  saveUserLocal();
+  watchMyOrders();
+  go(S.society && S.flat ? "home" : "society");
+}
+
+function pickSociety(idx){
+  var nmEl = document.getElementById("nm");
+  var flEl = document.getElementById("fl");
+  if(nmEl) S.name = nmEl.value;
+  if(flEl) S.flat = flEl.value;
+  S.society = S.settings.societies[idx] || "";
+  render();
+}
+
+function saveAddr(){
+  var nm = (document.getElementById("nm").value || "").trim();
+  var fl = (document.getElementById("fl").value || "").trim();
+  if(!nm){toast("Apna naam likho");return;}
+  if(!S.society || !fl){toast("Society aur flat number chuno");return;}
+  S.name = nm;
+  S.flat = fl;
+  saveUserLocal();
+  go("home");
+}
+
+function logout(){
+  localStorage.removeItem("tt_user");
+  S.phone=""; S.name=""; S.society=""; S.flat=""; S.orders=[]; S.otpSent=false;
+  go("login");
+}
+
+function setCat(c){S.cat = c; render()}
+function openOrder(id){S.activeOrderId = id; go("done")}
+
+function render(){
+  var h = "";
+  var errHtml = fbError ? '<div class="err-box">⚠️ '+esc(fbError)+'</div>' : '';
+
+  if(S.scr === "login"){
+    h = '<div class="body center">'+errHtml+'<div style="font-size:64px">🧺</div><h1 style="color:var(--g)">Taaza Tokri</h1>' +
+      '<p class="mut" style="margin:6px 0 24px">Mandi jaisa taaza, ghar tak</p>' +
+      '<input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="10 digit Mobile number" value="'+esc(S.phone)+'">' +
+      (S.otpSent ? '<input id="ot" type="tel" inputmode="numeric" maxlength="4" placeholder="4 digit OTP daalo">' : '') +
+      '<button class="btn" style="margin-top:8px" onclick="doLogin()">'+(S.otpSent?"Verify karo":"OTP bhejo")+'</button></div>';
+  }
+  else if(S.scr === "society"){
+    h = '<div class="top"><span>Apna address</span><button class="top-act" onclick="logout()">Logout</button></div><div class="body">' + errHtml +
+      '<p class="mut" style="margin-bottom:4px">Apna Naam</p>' +
+      '<input id="nm" placeholder="Jaise: Rahul Sharma" value="'+esc(S.name)+'">' +
+      '<p class="mut" style="margin:12px 0 8px">Society chuno</p>' +
+      S.settings.societies.map(function(x, idx){
+        return '<div class="opt '+(S.society===x?"on":"")+'" onclick="pickSociety('+idx+')">🏢 '+esc(x)+'</div>';
+      }).join("") +
+      '<input id="fl" placeholder="Tower / Flat number (jaise B-304)" value="'+esc(S.flat)+'">' +
+      '<button class="btn" style="margin-top:6px" onclick="saveAddr()">Aage badho</button></div>';
+  }
+  else if(S.scr === "home"){
+    var cats = ["Sab", "Sabzi", "Patte", "Fruits"];
+    h = '<div class="top"><div>Taaza Tokri<small onclick="go(\'society\')" style="cursor:pointer">📍 '+esc(S.society)+', '+esc(S.flat)+' ▾</small></div>' +
+      '<button class="top-act" onclick="go(\'orders\')">Orders ('+S.orders.length+')</button></div><div class="body">' + errHtml +
+      '<div class="banner">'+esc(S.settings.banner)+'</div>' +
+      '<div class="chips">'+cats.map(function(c){
+        return '<button class="chip '+(S.cat===c?"on":"")+'" onclick="setCat(\''+c+'\')">'+c+'</button>';
+      }).join("")+'</div>' +
+      S.products.filter(function(i){return S.cat==="Sab" || i.category===S.cat}).map(function(i){
+        var q = S.cart[i.id] || 0;
+        var out = i.inStock === false;
+        return '<div class="card row sp"><div class="row"><div class="emo">'+esc(i.emoji)+'</div><div>' +
+          '<b>'+esc(i.name)+'</b><div class="price">₹'+i.price+'/'+unitText(i.unit)+'</div>' +
+          '<div class="mut">'+stepHint(i)+'</div></div></div>' +
+          (out ? '<span class="badge out">Stock khatam</span>' :
+            (q ? '<div class="qty"><button onclick="add(\''+esc(i.id)+'\',-1)">−</button><b>'+qtyLabel(i,q)+'</b><button onclick="add(\''+esc(i.id)+'\',1)">+</button></div>' :
+              '<button class="btn sm ghost" onclick="add(\''+esc(i.id)+'\',1)">Add</button>')) +
+          '</div>';
+      }).join("") +
+      '</div>' +
+      (count() ? '<div class="bar"><button class="btn" onclick="go(\'cart\')">'+count()+' item · ₹'+total()+' — Cart dekho</button></div>' : '');
+  }
+  else if(S.scr === "cart"){
+    var minOrd = Number(S.settings.minOrder);
+    h = '<div class="top"><span style="cursor:pointer" onclick="go(\'home\')">← Cart</span></div><div class="body">' + errHtml +
+      S.products.filter(function(i){return S.cart[i.id] > 0}).map(function(i){
+        var q = S.cart[i.id];
+        return '<div class="card row sp"><div class="row"><span style="font-size:26px">'+esc(i.emoji)+'</span><div><b>'+esc(i.name)+'</b>' +
+          '<div class="mut">'+qtyLabel(i,q)+' · ₹'+i.price+'/'+unitText(i.unit)+'</div></div></div>' +
+          '<div class="qty"><button onclick="add(\''+esc(i.id)+'\',-1)">−</button><b>₹'+Math.round(q*i.step*i.price)+'</b><button onclick="add(\''+esc(i.id)+'\',1)">+</button></div></div>';
+      }).join("") +
+      (count() ? '' : '<p class="center mut">Cart khaali hai</p>') +
+      '<div class="card"><div class="row sp"><span>Sabzi total</span><span>₹'+total()+'</span></div>' +
+      '<div class="row sp" style="margin-top:6px"><span>Delivery</span><span>'+(fee()?"₹"+fee():"Free 🎉")+'</span></div>' +
+      '<hr style="border:0;border-top:1px solid var(--bd);margin:8px 0">' +
+      '<div class="row sp"><b>Kul</b><b class="price">₹'+(total()+fee())+'</b></div></div>' +
+      (total() < minOrd && count() ? '<p class="mut">Minimum order ₹'+minOrd+' — ₹'+(minOrd-total())+' ka aur add karo</p>' : '') +
+      '</div>' +
+      (total() >= minOrd ? '<div class="bar"><button class="btn" onclick="go(\'slot\')">Slot aur Payment chuno</button></div>' : '');
+  }
+  else if(S.scr === "slot"){
+    var slots = ["Subah 6-8", "Shaam 5-7"];
+    var pays = ["UPI", "Cash on Delivery"];
+    h = '<div class="top"><span style="cursor:pointer" onclick="go(\'cart\')">← Slot aur payment</span></div><div class="body">' + errHtml +
+      '<p class="mut" style="margin-bottom:8px">Delivery slot chuno</p>' +
+      slots.map(function(x){return '<div class="opt '+(S.slot===x?"on":"")+'" onclick="S.slot=\''+x+'\';render()">🕒 '+x+'</div>'}).join("") +
+      '<p class="mut" style="margin:14px 0 8px">Payment ka tareeka</p>' +
+      pays.map(function(x){return '<div class="opt '+(S.pay===x?"on":"")+'" onclick="S.pay=\''+x+'\';render()">'+(x==="UPI"?"📱 ":"💵 ")+x+'</div>'}).join("") +
+      '</div><div class="bar"><button class="btn" onclick="placeOrder()">Order confirm karo · ₹'+(total()+fee())+'</button></div>';
+  }
+  else if(S.scr === "done"){
+    var ord = S.orders.find(function(o){return o.id === S.activeOrderId}) || S.orders[0];
+    if(!ord){
+      h = '<div class="body center"><p class="mut">Order load ho raha hai...</p><button class="btn" style="margin-top:12px" onclick="go(\'home\')">Home jao</button></div>';
+    } else {
+      var upiUrl = "upi://pay?pa="+encodeURIComponent(S.settings.upiId)+"&pn="+encodeURIComponent(S.settings.upiName)+"&am="+ord.total+"&cu=INR&tn="+encodeURIComponent("Order "+ord.id);
+      h = '<div class="top"><span style="cursor:pointer" onclick="go(\'home\')">← Order #'+esc(ord.id)+'</span></div><div class="body center" style="padding-top:18px">' + errHtml +
+        '<div style="font-size:54px">'+(ord.status===-1?"❌":"✅")+'</div>' +
+        '<h2>'+(ord.status===-1?"Order Cancel ho gaya":"Order Confirm!")+'</h2>' +
+        '<p class="mut" style="margin:6px 0 16px">'+esc(ord.slot)+' · '+esc(ord.society)+', '+esc(ord.flat)+'<br>'+esc(ord.payMethod)+' · <b>₹'+ord.total+'</b></p>' +
+        '<div class="card" style="text-align:left">' +
+        (ord.status === -1 ? '<div class="step"><span class="dot cancel"></span><b style="color:var(--red)">Admin dwara cancel kiya gaya</b></div>' :
+          STATUS_LABELS.map(function(lbl, i){
+            return '<div class="step"><span class="dot '+(i<=ord.status?"on":"")+'"></span><span style="'+(i<=ord.status?"font-weight:600":"color:var(--mut)")+'">'+lbl+'</span></div>';
+          }).join("")) +
+        '<p class="mut" style="margin-top:8px;font-size:12px">Status Admin Panel se live update hota hai</p></div>' +
+        '<div class="card" style="text-align:left"><b>Items:</b><div class="mut" style="margin-top:6px">' +
+        ord.items.map(function(it){return esc(it.emoji)+' '+esc(it.name)+' ('+esc(it.qtyLabel)+') — ₹'+it.lineTotal}).join("<br>") +
+        '</div></div>' +
+        (ord.payMethod==="UPI" && ord.status>=0 && ord.status<3 ? '<a href="'+upiUrl+'" style="text-decoration:none"><button class="btn upi">📱 UPI App se ₹'+ord.total+' Pay karo</button></a>' : '') +
+        '<button class="btn ghost" style="margin-top:10px" onclick="go(\'home\')">Naya order karo</button></div>';
+    }
+  }
+  else if(S.scr === "orders"){
+    h = '<div class="top"><span style="cursor:pointer" onclick="go(\'home\')">← Mere Orders</span></div><div class="body">' + errHtml +
+      (S.orders.length ? S.orders.map(function(o){
+        var st = o.status===-1 ? "Cancelled" : (STATUS_LABELS[o.status] || "Pending");
+        return '<div class="card" style="cursor:pointer" onclick="openOrder(\''+esc(o.id)+'\')">' +
+          '<div class="row sp"><b>#'+esc(o.id)+'</b><b class="price">₹'+o.total+'</b></div>' +
+          '<div class="mut" style="margin-top:4px">'+esc(o.slot)+' · '+o.items.length+' items · <b>'+st+'</b></div></div>';
+      }).join("") : '<p class="center mut">Abhi tak koi order nahi hai</p>') +
+      '</div>';
+  }
+  app.innerHTML = h;
+}
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(function(){});
+}
+
+initData();
+render();
+</script>
+</body>
+</html>

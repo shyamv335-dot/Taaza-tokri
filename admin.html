@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taaza Tokri — Admin Panel</title>
+<meta name="theme-color" content="#2e7d32">
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--tx:#182418;--mut:#647464;--g:#2e7d32;--o:#ef6c00;--red:#c62828;--bd:#dde5da}
+@media (prefers-color-scheme:dark){:root{--bg:#101610;--card:#1a231a;--tx:#ebf2eb;--mut:#99ab99;--g:#66bb6a;--o:#ffb74d;--red:#ef5350;--bd:#2a382a}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:80px}
+.wrap{max-width:760px;margin:0 auto}
+.top{background:var(--g);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:10}
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:52px;z-index:9}
+.tab{flex:1;padding:12px;border:0;background:transparent;color:var(--mut);font-weight:700;cursor:pointer;border-bottom:3px solid transparent}
+.tab.on{color:var(--g);border-bottom-color:var(--g)}
+.pad{padding:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center}
+.kpi b{font-size:20px;color:var(--g);display:block}
+.kpi small{color:var(--mut);font-size:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sp{justify-content:space-between}
+.mut{color:var(--mut);font-size:13px}
+input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:14px;margin:4px 0 10px}
+.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.btn.sm{padding:6px 10px;font-size:12px}
+.btn.ghost{background:transparent;color:var(--g);border:1px solid var(--g)}
+.btn.warn{background:var(--o)}
+.btn.danger{background:var(--red)}
+.pill{padding:4px 9px;border-radius:8px;font-size:12px;font-weight:700;background:#fff;color:#182418}
+.err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:12px;margin-bottom:12px;font-size:13px}
+.st-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.st-btns button{padding:7px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:12px;cursor:pointer;font-weight:600}
+.st-btns button.on{background:var(--g);color:#fff;border-color:var(--g)}
+.st-btns button.cancel.on{background:var(--red);color:#fff;border-color:var(--red)}
+.login-box{max-width:340px;margin:80px auto;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:24px;text-align:center}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#182418;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:99}
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBlcshVANH1MLoNAci9yXzPFP5YT0583uY",
+  authDomain: "taaza-tokri-d3ba0.firebaseapp.com",
+  projectId: "taaza-tokri-d3ba0",
+  storageBucket: "taaza-tokri-d3ba0.firebasestorage.app",
+  messagingSenderId: "892497217529",
+  appId: "1:892497217529:web:0998242f7dbce1c185df28",
+  measurementId: "G-8489KNM9CM"
+};
+var ADMIN_PIN = "1234"; // Baad me isko apna secret PIN kar lein
+
+var db = null;
+var fbError = "";
+try {
+  if (window.firebase) {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore();
+  }
+} catch(e) {
+  fbError = "Firebase connect nahi hua: " + e.message;
+}
+
+var DEFAULT_PRODUCTS = [
+  {id:"1",name:"Tamatar",emoji:"🍅",price:30,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"2",name:"Aloo",emoji:"🥔",price:25,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"3",name:"Pyaaz",emoji:"🧅",price:32,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"4",name:"Palak",emoji:"🥬",price:20,unit:"kg",step:0.5,category:"Patte",inStock:true},
+  {id:"5",name:"Bhindi",emoji:"🌿",price:50,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"6",name:"Gajar",emoji:"🥕",price:40,unit:"kg",step:0.5,category:"Sabzi",inStock:true},
+  {id:"7",name:"Dhaniya",emoji:"🌱",price:15,unit:"gaddi",step:1,category:"Patte",inStock:true},
+  {id:"8",name:"Kela",emoji:"🍌",price:55,unit:"dozen",step:0.5,category:"Fruits",inStock:true},
+  {id:"9",name:"Seb",emoji:"🍎",price:160,unit:"kg",step:0.5,category:"Fruits",inStock:true},
+  {id:"10",name:"Nimbu",emoji:"🍋",price:60,unit:"kg",step:0.5,category:"Fruits",inStock:true}
+];
+
+var DEFAULT_SETTINGS = {
+  banner: "🔥 Aaj ki best deal: Palak ₹20/kg · ₹200+ par delivery free",
+  minOrder: 150,
+  freeDeliveryAbove: 200,
+  deliveryFee: 25,
+  upiId: "taazatokri@upi",
+  upiName: "Taaza Tokri",
+  societies: ["Green Valley Apartments", "Shanti Residency", "Sunrise Heights"]
+};
+
+var S = {
+  auth: sessionStorage.getItem("tt_admin_ok") === "1",
+  tab: "orders",
+  filter: "all",
+  orders: [],
+  products: [],
+  settings: Object.assign({}, DEFAULT_SETTINGS),
+  connected: false
+};
+
+var STATUS_LIST = [
+  {v:0, l:"Confirm"},
+  {v:1, l:"Packed"},
+  {v:2, l:"Out for Delivery"},
+  {v:3, l:"Delivered"},
+  {v:-1, l:"Cancel"}
+];
+
+var app = document.getElementById("app");
+function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
+function toast(m){var d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},2400)}
+
+function handleFbError(err){
+  if(err && err.code === "permission-denied"){
+    fbError = "Firebase Firestore Rules blocked hain! Firebase Console > Firestore > Rules me 'allow read, write: if true;' karke Publish karein.";
+  } else {
+    fbError = "Firebase error: " + (err ? err.message : "");
+  }
+  render();
+}
+
+function initData(){
+  if(!db) return;
+  db.collection("orders").onSnapshot(function(snap){
+    S.connected = true; fbError = "";
+    S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
+    render();
+  }, handleFbError);
+
+  db.collection("products").onSnapshot(function(snap){
+    S.connected = true;
+    S.products = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    S.products.sort(function(a,b){return (a.name||"").localeCompare(b.name||"")});
+    render();
+  }, handleFbError);
+
+  db.collection("settings").doc("store").onSnapshot(function(doc){
+    if(doc.exists){ S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data()); render(); }
+  }, handleFbError);
+}
+
+function checkPin(){
+  var v = document.getElementById("pin").value;
+  if(v === ADMIN_PIN){
+    S.auth = true;
+    sessionStorage.setItem("tt_admin_ok", "1");
+    render();
+  } else toast("Galat PIN!");
+}
+
+function setOrderStatus(id, status){
+  db.collection("orders").doc(id).update({status: status})
+    .then(function(){toast("Status update ho gaya")})
+    .catch(handleFbError);
+}
+
+function updatePrice(id){
+  var val = Number(document.getElementById("pr_"+id).value);
+  if(!val || val <= 0){toast("Sahi rate daalo");return;}
+  db.collection("products").doc(id).update({price: val})
+    .then(function(){toast("Rate update ho gaya")})
+    .catch(handleFbError);
+}
+
+function toggleStock(id, nextVal){
+  db.collection("products").doc(id).update({inStock: nextVal})
+    .then(function(){toast(nextVal ? "In Stock kiya gaya" : "Out of Stock kiya gaya")})
+    .catch(handleFbError);
+}
+
+function deleteProduct(id){
+  if(!confirm("Kya is item ko delete karna hai?")) return;
+  db.collection("products").doc(id).delete()
+    .then(function(){toast("Item delete ho gaya")})
+    .catch(handleFbError);
+}
+
+function addProduct(){
+  var name = document.getElementById("np_name").value.trim();
+  var emoji = document.getElementById("np_emo").value.trim() || "🥬";
+  var price = Number(document.getElementById("np_price").value);
+  var unit = document.getElementById("np_unit").value;
+  var category = document.getElementById("np_cat").value;
+  if(!name || !price){toast("Naam aur rate zaroori hai");return;}
+  var step = (unit === "kg" || unit === "dozen") ? 0.5 : 1;
+  var id = "p" + Date.now();
+  var item = {id:id, name:name, emoji:emoji, price:price, unit:unit, step:step, category:category, inStock:true};
+
+  db.collection("products").doc(id).set(item)
+    .then(function(){toast("Naya item jud gaya!")})
+    .catch(handleFbError);
+}
+
+function seedDefaults(){
+  var batch = db.batch();
+  DEFAULT_PRODUCTS.forEach(function(p){
+    batch.set(db.collection("products").doc(p.id), p);
+  });
+  batch.set(db.collection("settings").doc("store"), DEFAULT_SETTINGS);
+  batch.commit()
+    .then(function(){toast("10 Default Items Firestore me save ho gaye!")})
+    .catch(handleFbError);
+}
+
+function saveSettings(){
+  var st = {
+    banner: document.getElementById("st_banner").value.trim(),
+    minOrder: Number(document.getElementById("st_min").value) || 150,
+    freeDeliveryAbove: Number(document.getElementById("st_free").value) || 200,
+    deliveryFee: Number(document.getElementById("st_fee").value) || 25,
+    upiId: document.getElementById("st_upi").value.trim(),
+    upiName: document.getElementById("st_upiname").value.trim() || "Taaza Tokri",
+    societies: document.getElementById("st_soc").value.split(",").map(function(s){return s.trim()}).filter(Boolean)
+  };
+  db.collection("settings").doc("store").set(st)
+    .then(function(){toast("Settings save ho gayi!")})
+    .catch(handleFbError);
+}
+
+function render(){
+  if(!S.auth){
+    app.innerHTML = '<div class="login-box"><h2>🧺 Taaza Tokri Admin</h2><p class="mut" style="margin:6px 0 16px">Default PIN: 1234</p>' +
+      '<input id="pin" type="password" inputmode="numeric" placeholder="Admin PIN daalo">' +
+      '<button class="btn" style="width:100%" onclick="checkPin()">Login</button></div>';
+    return;
+  }
+
+  var todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  var todayOrders = S.orders.filter(function(o){return (o.createdAt||0) >= todayStart.getTime()});
+  var pending = S.orders.filter(function(o){return o.status >= 0 && o.status < 3}).length;
+  var revenue = todayOrders.filter(function(o){return o.status !== -1}).reduce(function(a,b){return a + (b.total||0)}, 0);
+
+  var h = '<div class="top"><b>🧺 Taaza Tokri Admin</b><span class="pill">'+(S.connected?"🟢 LIVE FIREBASE":"⏳ CONNECTING")+'</span></div>' +
+    '<div class="tabs">' +
+    '<button class="tab '+(S.tab==="orders"?"on":"")+'" onclick="S.tab=\'orders\';render()">Orders ('+pending+')</button>' +
+    '<button class="tab '+(S.tab==="products"?"on":"")+'" onclick="S.tab=\'products\';render()">Sabzi & Rate</button>' +
+    '<button class="tab '+(S.tab==="settings"?"on":"")+'" onclick="S.tab=\'settings\';render()">Settings</button>' +
+    '</div><div class="pad">';
+
+  if(fbError) h += '<div class="err-box">⚠️ '+esc(fbError)+'</div>';
+
+  if(S.tab === "orders"){
+    var filtered = S.orders.filter(function(o){
+      if(S.filter==="active") return o.status >= 0 && o.status < 3;
+      if(S.filter==="done") return o.status === 3;
+      return true;
+    });
+
+    h += '<div class="grid">' +
+      '<div class="kpi"><b>'+todayOrders.length+'</b><small>Aaj ke Orders</small></div>' +
+      '<div class="kpi"><b>'+pending+'</b><small>Pending</small></div>' +
+      '<div class="kpi"><b>₹'+revenue+'</b><small>Aaj ki Kamai</small></div></div>' +
+      '<div class="row" style="margin-bottom:12px">' +
+      '<button class="btn sm '+(S.filter==="all"?"":"ghost")+'" onclick="S.filter=\'all\';render()">Sabhi</button>' +
+      '<button class="btn sm '+(S.filter==="active"?"":"ghost")+'" onclick="S.filter=\'active\';render()">Pending</button>' +
+      '<button class="btn sm '+(S.filter==="done"?"":"ghost")+'" onclick="S.filter=\'done\';render()">Delivered</button></div>';
+
+    if(!filtered.length){
+      h += '<div class="card mut" style="text-align:center">Abhi koi order nahi aaya hai</div>';
+    } else {
+      h += filtered.map(function(o){
+        var dt = o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "";
+        var waMsg = encodeURIComponent("Namaste "+o.customerName+" ji, aapka Taaza Tokri Order #"+o.id+" (₹"+o.total+") confirm ho gaya hai.");
+        return '<div class="card">' +
+          '<div class="row sp"><b>#'+esc(o.id)+' · '+esc(o.customerName)+'</b><b style="color:var(--g);font-size:17px">₹'+o.total+'</b></div>' +
+          '<div class="mut" style="margin:4px 0">📍 '+esc(o.society)+', '+esc(o.flat)+' · 🕒 '+esc(o.slot)+' · '+esc(o.payMethod)+'</div>' +
+          '<div class="mut" style="margin-bottom:8px">📞 '+esc(o.phone)+' · '+dt+' ' +
+          '<a href="tel:'+esc(o.phone)+'" style="margin-left:8px;color:var(--g);font-weight:600">Call</a> ' +
+          '<a target="_blank" href="https://wa.me/91'+esc(o.phone)+'?text='+waMsg+'" style="margin-left:8px;color:var(--g);font-weight:600">WhatsApp</a></div>' +
+          '<div style="background:var(--bg);padding:8px 10px;border-radius:10px;font-size:13px">' +
+          (o.items||[]).map(function(it){return esc(it.emoji)+' '+esc(it.name)+' — <b>'+esc(it.qtyLabel)+'</b> (₹'+it.lineTotal+')'}).join("<br>") +
+          '</div><div class="st-btns">' +
+          STATUS_LIST.map(function(st){
+            return '<button class="'+(st.v===-1?"cancel ":"")+(o.status===st.v?"on":"")+'" onclick="setOrderStatus(\''+esc(o.id)+'\','+st.v+')">'+st.l+'</button>';
+          }).join("") + '</div></div>';
+      }).join("");
+    }
+  }
+  else if(S.tab === "products"){
+    h += '<div class="card"><h3 style="margin-bottom:10px">+ Naya Item Jodein</h3>' +
+      '<div class="row"><div style="flex:2"><input id="np_name" placeholder="Sabzi/Fruit ka naam (jaise: Gobhi)"></div>' +
+      '<div style="flex:1"><input id="np_emo" placeholder="Emoji 🥦" value="🥦"></div></div>' +
+      '<div class="row"><div style="flex:1"><input id="np_price" type="number" placeholder="Rate (₹)"></div>' +
+      '<div style="flex:1"><select id="np_unit"><option value="kg">per kg (500g step)</option><option value="dozen">per दर्जन (6 pc step)</option><option value="gaddi">per गड्डी (1 step)</option><option value="piece">per पीस (1 step)</option></select></div>' +
+      '<div style="flex:1"><select id="np_cat"><option value="Sabzi">Sabzi</option><option value="Patte">Patte</option><option value="Fruits">Fruits</option></select></div></div>' +
+      '<div class="row sp"><button class="btn" onclick="addProduct()">Item Save Karein</button>' +
+      '<button class="btn ghost" onclick="seedDefaults()">10 Default Items Load Karein</button></div></div>';
+
+    if(!S.products.length){
+      h += '<div class="card mut" style="text-align:center">Database khaali hai — upar <b>"10 Default Items Load Karein"</b> button dabaiye.</div>';
+    }
+
+    h += S.products.map(function(p){
+      return '<div class="card row sp">' +
+        '<div class="row"><span style="font-size:28px">'+esc(p.emoji)+'</span><div><b>'+esc(p.name)+'</b><div class="mut">'+esc(p.category)+' · /'+esc(p.unit)+'</div></div></div>' +
+        '<div class="row"><input id="pr_'+esc(p.id)+'" type="number" value="'+p.price+'" style="width:78px;margin:0">' +
+        '<button class="btn sm" onclick="updatePrice(\''+esc(p.id)+'\')">Rate Save</button>' +
+        '<button class="btn sm '+(p.inStock===false?"warn":"ghost")+'" onclick="toggleStock(\''+esc(p.id)+'\','+(p.inStock===false)+')">'+(p.inStock===false?"Out of Stock":"In Stock")+'</button>' +
+        '<button class="btn sm danger" onclick="deleteProduct(\''+esc(p.id)+'\')">✕</button></div></div>';
+    }).join("");
+  }
+  else if(S.tab === "settings"){
+    h += '<div class="card"><h3 style="margin-bottom:10px">Store Settings</h3>' +
+      '<label class="mut">Offer Banner</label><input id="st_banner" value="'+esc(S.settings.banner)+'">' +
+      '<div class="row"><div style="flex:1"><label class="mut">Min Order (₹)</label><input id="st_min" type="number" value="'+S.settings.minOrder+'"></div>' +
+      '<div style="flex:1"><label class="mut">Free Delivery ₹ se upar</label><input id="st_free" type="number" value="'+S.settings.freeDeliveryAbove+'"></div>' +
+      '<div style="flex:1"><label class="mut">Delivery Charge (₹)</label><input id="st_fee" type="number" value="'+S.settings.deliveryFee+'"></div></div>' +
+      '<div class="row"><div style="flex:1"><label class="mut">UPI ID (Payment ke liye)</label><input id="st_upi" value="'+esc(S.settings.upiId)+'"></div>' +
+      '<div style="flex:1"><label class="mut">Store Name (UPI par)</label><input id="st_upiname" value="'+esc(S.settings.upiName)+'"></div></div>' +
+      '<label class="mut">Societies (comma se alag karein)</label>' +
+      '<textarea id="st_soc" rows="3">'+esc((S.settings.societies||[]).join(", "))+'</textarea>' +
+      '<button class="btn" onclick="saveSettings()">Settings Save Karein</button></div>';
+  }
+
+  h += '</div>';
+  app.innerHTML = h;
+}
+
+initData();
+render();
+</script>
+</body>
+</html>
