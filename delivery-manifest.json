@@ -1,0 +1,36 @@
+{
+  "id": "/Taaza-tokri/delivery.html",
+  "name": "Taaza Tokri \u2014 Delivery Partner",
+  "short_name": "TT Delivery",
+  "description": "Taaza Tokri delivery boy app \u2014 flat-wise orders, call/WhatsApp, aur COD hisaab.",
+  "start_url": "./delivery.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8f2",
+  "theme_color": "#e65100",
+  "categories": [
+    "business",
+    "navigation"
+  ],
+  "icons": [
+    {
+      "src": "delivery-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "delivery-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "delivery-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

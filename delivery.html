@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Taaza Tokri — Delivery Partner</title>
+<meta name="theme-color" content="#e65100">
+<meta name="description" content="Taaza Tokri Delivery Partner App — Society orders, navigation, call/WhatsApp aur COD cash hisaab.">
+<link rel="manifest" href="delivery-manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="delivery-icon-192.png">
+<link rel="apple-touch-icon" href="delivery-icon-192.png">
+<style>
+:root{--bg:#fff8f3;--card:#fff;--tx:#241912;--mut:#7a685c;--o:#e65100;--o2:#ff8f00;--g:#2e7d32;--red:#c62828;--bd:#f0e0d4}
+@media (prefers-color-scheme:dark){:root{--bg:#17120e;--card:#241c16;--tx:#f5ebe4;--mut:#b5a295;--o:#f57c00;--o2:#ffb74d;--g:#66bb6a;--red:#ef5350;--bd:#382b22}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:70px}
+.wrap{max-width:520px;margin:0 auto}
+.top{background:var(--o);color:#fff;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;z-index:10}
+.top-r{display:flex;align-items:center;gap:8px}
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:56px;z-index:9}
+.tab{flex:1;padding:12px 6px;border:0;background:transparent;color:var(--mut);font-weight:700;font-size:13px;cursor:pointer;border-bottom:3px solid transparent}
+.tab.on{color:var(--o);border-bottom-color:var(--o)}
+.pad{padding:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:11px 6px;text-align:center}
+.kpi b{font-size:19px;color:var(--o);display:block}
+.kpi.green b{color:var(--g)}
+.kpi small{color:var(--mut);font-size:11px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}
+.chip{padding:7px 13px;border-radius:20px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.chip.on{background:var(--o);color:#fff;border-color:var(--o)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:15px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sp{justify-content:space-between}
+.mut{color:var(--mut);font-size:13px}
+.addr{font-size:17px;font-weight:800;line-height:1.25}
+.pay-cod{background:#fff3e0;color:#bf360c;border:1px solid #ffcc80;padding:6px 10px;border-radius:10px;font-size:13px;font-weight:800;margin:8px 0;display:inline-block}
+.pay-upi{background:#e8f5e9;color:#1b5e20;border:1px solid #a5d6a7;padding:6px 10px;border-radius:10px;font-size:13px;font-weight:700;margin:8px 0;display:inline-block}
+.items-box{background:var(--bg);border:1px solid var(--bd);padding:9px 11px;border-radius:10px;font-size:13px;margin:8px 0;line-height:1.5}
+.btn{background:var(--o);color:#fff;border:0;border-radius:11px;padding:11px 14px;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.green{background:var(--g)}
+.btn.ghost{background:transparent;color:var(--o);border:1px solid var(--o)}
+.btn.wa{background:#128c7e;color:#fff}
+.btn.sm{padding:8px 12px;font-size:13px}
+.btn.full{width:100%}
+.btn.topbtn{background:rgba(255,255,255,.2);color:#fff;padding:6px 10px;font-size:12px}
+.pill{padding:4px 8px;border-radius:8px;font-size:11px;font-weight:700;background:#fff;color:#241912}
+.st-tag{padding:3px 8px;border-radius:8px;font-size:11px;font-weight:700;background:var(--bg);color:var(--o);border:1px solid var(--bd)}
+.st-tag.done{color:var(--g)}
+input{width:100%;padding:12px;border-radius:11px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px;margin:6px 0}
+.login-box{max-width:350px;margin:60px auto;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:24px;text-align:center}
+.err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:11px;margin-bottom:12px;font-size:13px;text-align:left}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#241912;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:99;max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBlcshVANH1MLoNAci9yXzPFP5YT0583uY",
+  authDomain: "taaza-tokri-d3ba0.firebaseapp.com",
+  projectId: "taaza-tokri-d3ba0",
+  storageBucket: "taaza-tokri-d3ba0.firebasestorage.app",
+  messagingSenderId: "892497217529",
+  appId: "1:892497217529:web:0998242f7dbce1c185df28",
+  measurementId: "G-8489KNM9CM"
+};
+
+var db = null;
+var auth = null;
+var fbError = "";
+try {
+  if (window.firebase) {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    auth = firebase.auth();
+    db = firebase.firestore();
+  }
+} catch(e) {
+  fbError = "Firebase connect nahi hua: " + e.message;
+}
+
+var STATUS_NAMES = {0:"New / Confirmed", 1:"Packed (Ready)", 2:"Out for Delivery", 3:"Delivered", "-1":"Cancelled"};
+
+var S = {
+  authReady: false,
+  user: null,
+  busy: false,
+  loginErr: "",
+  tab: "active", // active | upcoming | done
+  slot: "Sab",   // Sab | Subah 6-8 | Shaam 5-7
+  orders: [],
+  connected: false
+};
+
+var unsub = null;
+var app = document.getElementById("app");
+function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
+function toast(m){var d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},2800)}
+
+function handleFbError(err){
+  if(err && err.code === "permission-denied"){
+    var em = S.user ? S.user.email : "";
+    fbError = "Access Denied! Admin Panel → Delivery tab me pehle apna email (" + em + ") add karwayein aur Firestore Rules publish karwayein.";
+  } else {
+    fbError = "Error: " + (err ? err.message : "");
+  }
+  render();
+}
+
+function startOrders(){
+  if(unsub){ try{unsub()}catch(e){} unsub = null; }
+  if(!db) return;
+  unsub = db.collection("orders").onSnapshot(function(snap){
+    S.connected = true; fbError = "";
+    S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    // Sort by society + flat for easier delivery route, latest first for delivered
+    S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
+    render();
+  }, handleFbError);
+}
+
+if(auth){
+  auth.onAuthStateChanged(function(user){
+    S.authReady = true;
+    S.user = user || null;
+    S.loginErr = "";
+    fbError = "";
+    if(user){
+      startOrders();
+    } else {
+      if(unsub){ try{unsub()}catch(e){} unsub = null; }
+      S.connected = false;
+      S.orders = [];
+    }
+    render();
+  });
+} else {
+  S.authReady = true;
+}
+
+function doLogin(e){
+  if(e) e.preventDefault();
+  var email = (document.getElementById("em").value || "").trim();
+  var pass = document.getElementById("pw").value || "";
+  if(!email || !pass){ S.loginErr = "Email aur Password dono daalein."; render(); return; }
+  S.busy = true; S.loginErr = ""; render();
+  auth.signInWithEmailAndPassword(email, pass)
+    .then(function(){ S.busy = false; toast("Login ho gaya!"); })
+    .catch(function(err){
+      S.busy = false;
+      S.loginErr = "Galat Email ya Password. Admin se apna Delivery Login puchhein.";
+      render();
+    });
+}
+
+function doLogout(){
+  if(!confirm("Logout karna hai?")) return;
+  if(unsub){ try{unsub()}catch(e){} unsub = null; }
+  auth.signOut().then(function(){ toast("Logout ho gaya"); });
+}
+
+function markOut(id){
+  var email = S.user ? S.user.email : "";
+  db.collection("orders").doc(id).update({
+    status: 2,
+    deliveredBy: email
+  }).then(function(){
+    toast("🛵 Order 'Out for Delivery' mark ho gaya!");
+  }).catch(handleFbError);
+}
+
+function markDelivered(id, isCod, amount){
+  var msg = isCod
+    ? "Kya aapne ₹" + amount + " CASH le liya aur sabzi deliver kar di?"
+    : "Kya ye UPI order (#" + id + ") deliver ho gaya?";
+  if(!confirm(msg)) return;
+  var email = S.user ? S.user.email : "";
+  db.collection("orders").doc(id).update({
+    status: 3,
+    deliveredBy: email,
+    deliveredAt: Date.now(),
+    codCollected: isCod ? Number(amount) : 0
+  }).then(function(){
+    toast("✅ Order Delivered! Bahut badhiya.");
+  }).catch(handleFbError);
+}
+
+function render(){
+  if(!S.authReady){
+    app.innerHTML = '<div class="login-box"><div style="font-size:44px">🛵</div><p class="mut" style="margin-top:10px">Loading...</p></div>';
+    return;
+  }
+
+  if(!S.user){
+    app.innerHTML = '<div class="login-box">' +
+      '<div style="font-size:52px;margin-bottom:6px">🛵</div>' +
+      '<h2 style="color:var(--o)">Taaza Tokri Delivery</h2>' +
+      '<p class="mut" style="margin:6px 0 18px">Apne Delivery Email aur Password se login karein</p>' +
+      (S.loginErr ? '<div class="err-box">⚠️ '+esc(S.loginErr)+'</div>' : '') +
+      '<form onsubmit="doLogin(event)">' +
+      '<input id="em" type="email" autocomplete="username" placeholder="Delivery Email" required>' +
+      '<input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>' +
+      '<button class="btn full" type="submit" style="margin-top:6px" '+(S.busy?"disabled":"")+'>'+(S.busy?"Login ho raha hai...":"Login Karein")+'</button>' +
+      '</form></div>';
+    return;
+  }
+
+  var todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  var myEmail = S.user.email;
+
+  var readyOrders = S.orders.filter(function(o){return o.status === 1 || o.status === 2});
+  var upcomingOrders = S.orders.filter(function(o){return o.status === 0});
+  var doneToday = S.orders.filter(function(o){
+    var ts = o.deliveredAt || o.createdAt || 0;
+    return o.status === 3 && ts >= todayStart.getTime();
+  });
+  var myCodToday = doneToday
+    .filter(function(o){return o.payMethod === "Cash on Delivery" && (!o.deliveredBy || o.deliveredBy === myEmail)})
+    .reduce(function(a,b){return a + (b.total||0)}, 0);
+
+  var list = S.tab === "active" ? readyOrders : (S.tab === "upcoming" ? upcomingOrders : doneToday);
+  if(S.slot !== "Sab"){
+    list = list.filter(function(o){return o.slot === S.slot});
+  }
+  // Group active orders by society name so delivery boy covers one society at a time!
+  if(S.tab !== "done"){
+    list = list.slice().sort(function(a,b){
+      var s = (a.society||"").localeCompare(b.society||"");
+      if(s !== 0) return s;
+      return (a.flat||"").localeCompare(b.flat||"");
+    });
+  }
+
+  var h = '<div class="top"><div><b>🛵 Taaza Tokri Delivery</b><div style="font-size:11px;opacity:.92">'+esc(myEmail)+'</div></div>' +
+    '<div class="top-r"><span class="pill">'+(S.connected?"🟢 LIVE":"⏳")+'</span>' +
+    '<button class="btn topbtn" onclick="doLogout()">Logout</button></div></div>' +
+    '<div class="tabs">' +
+    '<button class="tab '+(S.tab==="active"?"on":"")+'" onclick="S.tab=\'active\';render()">Ready ('+readyOrders.length+')</button>' +
+    '<button class="tab '+(S.tab==="upcoming"?"on":"")+'" onclick="S.tab=\'upcoming\';render()">Packing ('+upcomingOrders.length+')</button>' +
+    '<button class="tab '+(S.tab==="done"?"on":"")+'" onclick="S.tab=\'done\';render()">Delivered ('+doneToday.length+')</button>' +
+    '</div><div class="pad">';
+
+  if(fbError) h += '<div class="err-box">⚠️ '+esc(fbError)+'</div>';
+
+  h += '<div class="grid">' +
+    '<div class="kpi"><b>'+readyOrders.length+'</b><small>Dena Baki</small></div>' +
+    '<div class="kpi green"><b>'+doneToday.length+'</b><small>Aaj Delivered</small></div>' +
+    '<div class="kpi"><b>₹'+myCodToday+'</b><small>Mera COD Cash</small></div></div>';
+
+  var slots = ["Sab", "Subah 6-8", "Shaam 5-7"];
+  h += '<div class="chips">' + slots.map(function(sl){
+    return '<button class="chip '+(S.slot===sl?"on":"")+'" onclick="S.slot=\''+sl+'\';render()">'+(sl==="Sab"?"Sab Slots":"🕒 "+sl)+'</button>';
+  }).join("") + '</div>';
+
+  if(!list.length){
+    var emptyMsg = S.tab === "active"
+      ? "Abhi koi Packed / Out for Delivery order nahi hai.<br><small>Admin order ko 'Packed' karte hi yahan dikhega.</small>"
+      : (S.tab === "upcoming" ? "Abhi koi naya order pending nahi hai." : "Aaj abhi koi order deliver nahi hua.");
+    h += '<div class="card mut" style="text-align:center;padding:28px 14px">'+emptyMsg+'</div>';
+  } else {
+    h += list.map(function(o){
+      var isCod = o.payMethod === "Cash on Delivery";
+      var waMsg = encodeURIComponent("Namaste " + o.customerName + " ji, main Taaza Tokri se bol raha hu. Aapka order #" + o.id + " lekar aapki society me pahunch gaya hu.");
+      var mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(o.society || "");
+
+      return '<div class="card">' +
+        '<div class="row sp" style="align-items:flex-start">' +
+        '<div><div class="addr">🏢 '+esc(o.society)+'</div>' +
+        '<div style="font-size:16px;font-weight:700;color:var(--o);margin-top:2px">Flat: '+esc(o.flat)+'</div></div>' +
+        '<span class="st-tag '+(o.status===3?"done":"")+'">'+esc(STATUS_NAMES[o.status]||"")+'</span></div>' +
+
+        '<div class="mut" style="margin-top:6px">👤 <b>'+esc(o.customerName)+'</b> · #'+esc(o.id)+' · 🕒 '+esc(o.slot)+'</div>' +
+
+        (isCod
+          ? '<div class="pay-cod">💵 CASH LENA HAI: ₹'+o.total+'</div>'
+          : '<div class="pay-upi">📱 UPI ORDER · ₹'+o.total+'</div>') +
+
+        '<div class="items-box"><b>Packet check ('+(o.items||[]).length+' items):</b><br>' +
+        (o.items||[]).map(function(it){return esc(it.emoji||"🥬")+' '+esc(it.name)+' — <b>'+esc(it.qtyLabel)+'</b>'}).join("<br>") +
+        '</div>' +
+
+        '<div class="row" style="margin-bottom:10px">' +
+        '<a class="btn sm ghost" style="flex:1" href="tel:'+esc(o.phone)+'">📞 Call</a>' +
+        '<a class="btn sm wa" style="flex:1" target="_blank" href="https://wa.me/91'+esc(o.phone)+'?text='+waMsg+'">💬 WhatsApp</a>' +
+        '<a class="btn sm ghost" href="'+mapUrl+'" target="_blank">🗺️ Map</a></div>' +
+
+        (o.status === 0 || o.status === 1
+          ? '<button class="btn full" onclick="markOut(\''+esc(o.id)+'\')">🛵 Nikal Gaya (Out for Delivery)</button>'
+          : (o.status === 2
+            ? '<button class="btn green full" onclick="markDelivered(\''+esc(o.id)+'\','+(isCod?'true':'false')+','+o.total+')">✅ Deliver Ho Gaya'+(isCod?' (₹'+o.total+' Cash Liya)':'')+'</button>'
+            : '<div class="mut" style="text-align:center;color:var(--g);font-weight:700">✅ Delivered'+(o.deliveredBy?' by '+esc(o.deliveredBy):'')+'</div>')) +
+        '</div>';
+    }).join("");
+  }
+
+  h += '</div>';
+  app.innerHTML = h;
+}
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(function(){});
+}
+
+render();
+</script>
+</body>
+</html>

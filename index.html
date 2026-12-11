@@ -272,14 +272,22 @@ function sendTelegramAlert(order){
   lines.push("");
   lines.push("💰 Kul Bill: ₹" + order.total + (order.deliveryFee ? " (Delivery ₹"+order.deliveryFee+")" : " (Free Delivery)"));
 
-  fetch("https://api.telegram.org/bot" + tok + "/sendMessage", {
+  if(/\s/.test(tok)) return;
+  var url = "https://api.telegram.org/bot" + tok + "/sendMessage";
+  var params = new URLSearchParams();
+  params.append("chat_id", cid);
+  params.append("text", lines.join("\n"));
+
+  fetch(url, {
     method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({
-      chat_id: cid,
-      text: lines.join("\n")
-    })
-  }).catch(function(){});
+    body: params
+  }).catch(function(){
+    fetch(url, {
+      method: "POST",
+      body: params,
+      mode: "no-cors"
+    }).catch(function(){});
+  });
 }
 
 function placeOrder(){
