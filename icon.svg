@@ -1,4 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="110" fill="#2e7d32"/>
-  <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="270">🧺</text>
+  <circle cx="256" cy="256" r="195" fill="#388e3c"/>
+  <ellipse cx="190" cy="195" rx="62" ry="80" fill="#81c784"/>
+  <ellipse cx="322" cy="192" rx="62" ry="80" fill="#66bb6a"/>
+  <ellipse cx="256" cy="175" rx="64" ry="82" fill="#a5d6a7"/>
+  <circle cx="188" cy="222" r="52" fill="#e53935"/>
+  <circle cx="322" cy="222" r="50" fill="#ff8f00"/>
+  <circle cx="256" cy="208" r="49" fill="#fdd835"/>
+  <polygon points="100,238 412,238 365,395 147,395" fill="#d7934a"/>
+  <rect x="140" y="355" width="232" height="52" rx="22" fill="#d7934a"/>
+  <rect x="88" y="222" width="336" height="36" rx="17" fill="#f5c26b"/>
+  <rect x="118" y="288" width="276" height="12" fill="#b3722e"/>
+  <rect x="132" y="332" width="248" height="12" fill="#b3722e"/>
 </svg>

@@ -1,17 +1,36 @@
 {
-  "name": "Taaza Tokri — Fresh Sabzi Delivery",
+  "id": "/Taaza-tokri/",
+  "name": "Taaza Tokri \u2014 Fresh Sabzi Delivery",
   "short_name": "Taaza Tokri",
+  "description": "Mandi jaisi taazi sabzi aur fal seedhe aapke flat tak.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#f6f8f4",
   "theme_color": "#2e7d32",
-  "orientation": "portrait",
+  "categories": [
+    "shopping",
+    "food"
+  ],
   "icons": [
     {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
