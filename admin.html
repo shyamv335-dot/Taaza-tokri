@@ -11,7 +11,8 @@
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:80px}
 .wrap{max-width:760px;margin:0 auto}
-.top{background:var(--g);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:10}
+.top{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;z-index:10}
+.top-r{display:flex;align-items:center;gap:8px}
 .tabs{display:flex;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:52px;z-index:9}
 .tab{flex:1;padding:12px;border:0;background:transparent;color:var(--mut);font-weight:700;cursor:pointer;border-bottom:3px solid transparent}
 .tab.on{color:var(--g);border-bottom-color:var(--g)}
@@ -24,26 +25,30 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"S
 .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .sp{justify-content:space-between}
 .mut{color:var(--mut);font-size:13px}
-input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:14px;margin:4px 0 10px}
-.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:14px;margin:4px 0 10px}
+.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.sm{padding:6px 10px;font-size:12px}
 .btn.ghost{background:transparent;color:var(--g);border:1px solid var(--g)}
 .btn.warn{background:var(--o)}
 .btn.danger{background:var(--red)}
-.pill{padding:4px 9px;border-radius:8px;font-size:12px;font-weight:700;background:#fff;color:#182418}
-.err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:12px;margin-bottom:12px;font-size:13px}
+.btn.topbtn{background:rgba(255,255,255,.18);color:#fff;padding:6px 10px;font-size:12px}
+.pill{padding:4px 9px;border-radius:8px;font-size:11px;font-weight:700;background:#fff;color:#182418}
+.err-box{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a;border-radius:12px;padding:12px;margin-bottom:12px;font-size:13px;text-align:left}
 .st-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .st-btns button{padding:7px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:12px;cursor:pointer;font-weight:600}
 .st-btns button.on{background:var(--g);color:#fff;border-color:var(--g)}
 .st-btns button.cancel.on{background:var(--red);color:#fff;border-color:var(--red)}
-.login-box{max-width:340px;margin:80px auto;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:24px;text-align:center}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#182418;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:99}
+.login-box{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:24px;text-align:center}
+.link-btn{background:transparent;border:0;color:var(--g);font-size:13px;font-weight:600;margin-top:12px;cursor:pointer}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#182418;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:99;max-width:90%;text-align:center}
 </style>
 </head>
 <body>
 <div id="app" class="wrap"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
 <script>
@@ -56,13 +61,15 @@ var FIREBASE_CONFIG = {
   appId: "1:892497217529:web:0998242f7dbce1c185df28",
   measurementId: "G-8489KNM9CM"
 };
-var ADMIN_PIN = "1234"; // Baad me isko apna secret PIN kar lein
 
 var db = null;
+var auth = null;
 var fbError = "";
+
 try {
   if (window.firebase) {
     firebase.initializeApp(FIREBASE_CONFIG);
+    auth = firebase.auth();
     db = firebase.firestore();
   }
 } catch(e) {
@@ -93,7 +100,10 @@ var DEFAULT_SETTINGS = {
 };
 
 var S = {
-  auth: sessionStorage.getItem("tt_admin_ok") === "1",
+  authReady: false,
+  user: null,
+  busy: false,
+  loginErr: "",
   tab: "orders",
   filter: "all",
   orders: [],
@@ -110,47 +120,117 @@ var STATUS_LIST = [
   {v:-1, l:"Cancel"}
 ];
 
+var unsubs = [];
 var app = document.getElementById("app");
 function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
-function toast(m){var d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},2400)}
+function toast(m){var d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);setTimeout(function(){d.remove()},2600)}
 
 function handleFbError(err){
   if(err && err.code === "permission-denied"){
-    fbError = "Firebase Firestore Rules blocked hain! Firebase Console > Firestore > Rules me 'allow read, write: if true;' karke Publish karein.";
+    var em = S.user ? S.user.email : "";
+    fbError = "Permission Denied! Check karein ki Firestore Rules me exact admin email (" + em + ") likha hai aur Rules Publish ho chuki hain.";
   } else {
     fbError = "Firebase error: " + (err ? err.message : "");
   }
   render();
 }
 
-function initData(){
+function stopListeners(){
+  unsubs.forEach(function(fn){ try{fn()}catch(e){} });
+  unsubs = [];
+  S.connected = false;
+}
+
+function startListeners(){
+  stopListeners();
   if(!db) return;
-  db.collection("orders").onSnapshot(function(snap){
+
+  unsubs.push(db.collection("orders").onSnapshot(function(snap){
     S.connected = true; fbError = "";
     S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
     S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
     render();
-  }, handleFbError);
+  }, handleFbError));
 
-  db.collection("products").onSnapshot(function(snap){
+  unsubs.push(db.collection("products").onSnapshot(function(snap){
     S.connected = true;
     S.products = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
     S.products.sort(function(a,b){return (a.name||"").localeCompare(b.name||"")});
     render();
-  }, handleFbError);
+  }, handleFbError));
 
-  db.collection("settings").doc("store").onSnapshot(function(doc){
+  unsubs.push(db.collection("settings").doc("store").onSnapshot(function(doc){
     if(doc.exists){ S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data()); render(); }
-  }, handleFbError);
+  }, handleFbError));
 }
 
-function checkPin(){
-  var v = document.getElementById("pin").value;
-  if(v === ADMIN_PIN){
-    S.auth = true;
-    sessionStorage.setItem("tt_admin_ok", "1");
+if(auth){
+  auth.onAuthStateChanged(function(user){
+    S.authReady = true;
+    S.user = user || null;
+    S.loginErr = "";
+    fbError = "";
+    if(user){
+      startListeners();
+    } else {
+      stopListeners();
+      S.orders = [];
+      S.products = [];
+    }
     render();
-  } else toast("Galat PIN!");
+  });
+} else {
+  S.authReady = true;
+}
+
+function doAdminLogin(e){
+  if(e) e.preventDefault();
+  var email = (document.getElementById("em").value || "").trim();
+  var pass = document.getElementById("pw").value || "";
+  if(!email || !pass){
+    S.loginErr = "Email aur Password dono daalein.";
+    render();
+    return;
+  }
+  S.busy = true;
+  S.loginErr = "";
+  render();
+
+  auth.signInWithEmailAndPassword(email, pass)
+    .then(function(){
+      S.busy = false;
+      toast("Admin login ho gaya!");
+    })
+    .catch(function(err){
+      S.busy = false;
+      if(err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found"){
+        S.loginErr = "Galat Email ya Password. Firebase Authentication > Users me banaya hua exact email/password daalein.";
+      } else if(err.code === "auth/operation-not-allowed"){
+        S.loginErr = "Firebase Console > Authentication > Sign-in method me pehle Email/Password enable karein.";
+      } else if(err.code === "auth/too-many-requests"){
+        S.loginErr = "Bahut zyada galat koshish ho gayi. Thodi der baad try karein ya password reset karein.";
+      } else {
+        S.loginErr = err.message;
+      }
+      render();
+    });
+}
+
+function resetPassword(){
+  var email = (document.getElementById("em").value || "").trim();
+  if(!email){
+    toast("Pehle upar apna Admin Email likhein");
+    return;
+  }
+  auth.sendPasswordResetEmail(email)
+    .then(function(){ toast("Password reset link aapke email par bhej diya gaya hai!"); })
+    .catch(function(err){ toast("Reset error: " + err.message); });
+}
+
+function doLogout(){
+  if(!confirm("Kya Admin Panel se logout karna hai?")) return;
+  stopListeners();
+  auth.signOut().then(function(){ toast("Logout ho gaya"); });
 }
 
 function setOrderStatus(id, status){
@@ -223,10 +303,25 @@ function saveSettings(){
 }
 
 function render(){
-  if(!S.auth){
-    app.innerHTML = '<div class="login-box"><h2>🧺 Taaza Tokri Admin</h2><p class="mut" style="margin:6px 0 16px">Default PIN: 1234</p>' +
-      '<input id="pin" type="password" inputmode="numeric" placeholder="Admin PIN daalo">' +
-      '<button class="btn" style="width:100%" onclick="checkPin()">Login</button></div>';
+  if(!S.authReady){
+    app.innerHTML = '<div class="login-box"><div style="font-size:42px">🧺</div><p class="mut" style="margin-top:10px">Admin session check ho raha hai...</p></div>';
+    return;
+  }
+
+  if(!S.user){
+    app.innerHTML = '<div class="login-box">' +
+      '<div style="font-size:44px;margin-bottom:6px">🔒</div>' +
+      '<h2>Taaza Tokri Admin</h2>' +
+      '<p class="mut" style="margin:6px 0 18px">Firebase Admin Email aur Password se login karein</p>' +
+      (S.loginErr ? '<div class="err-box">⚠️ '+esc(S.loginErr)+'</div>' : '') +
+      (fbError ? '<div class="err-box">⚠️ '+esc(fbError)+'</div>' : '') +
+      '<form onsubmit="doAdminLogin(event)">' +
+      '<input id="em" type="email" autocomplete="username" placeholder="Admin Email" required>' +
+      '<input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>' +
+      '<button class="btn" type="submit" style="width:100%;margin-top:4px" '+(S.busy?"disabled":"")+'>'+(S.busy?"Login ho raha hai...":"Secure Login")+'</button>' +
+      '</form>' +
+      '<button class="link-btn" type="button" onclick="resetPassword()">Password bhool gaye? Reset link bhejein</button>' +
+      '</div>';
     return;
   }
 
@@ -235,7 +330,9 @@ function render(){
   var pending = S.orders.filter(function(o){return o.status >= 0 && o.status < 3}).length;
   var revenue = todayOrders.filter(function(o){return o.status !== -1}).reduce(function(a,b){return a + (b.total||0)}, 0);
 
-  var h = '<div class="top"><b>🧺 Taaza Tokri Admin</b><span class="pill">'+(S.connected?"🟢 LIVE FIREBASE":"⏳ CONNECTING")+'</span></div>' +
+  var h = '<div class="top"><div><b>🧺 Taaza Tokri Admin</b><div style="font-size:11px;opacity:.9">'+esc(S.user.email)+'</div></div>' +
+    '<div class="top-r"><span class="pill">'+(S.connected?"🟢 LIVE":"⏳ WAIT")+'</span>' +
+    '<button class="btn topbtn" onclick="doLogout()">Logout</button></div></div>' +
     '<div class="tabs">' +
     '<button class="tab '+(S.tab==="orders"?"on":"")+'" onclick="S.tab=\'orders\';render()">Orders ('+pending+')</button>' +
     '<button class="tab '+(S.tab==="products"?"on":"")+'" onclick="S.tab=\'products\';render()">Sabzi & Rate</button>' +
@@ -321,7 +418,6 @@ function render(){
   app.innerHTML = h;
 }
 
-initData();
 render();
 </script>
 </body>
