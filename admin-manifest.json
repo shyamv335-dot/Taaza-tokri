@@ -1,8 +1,8 @@
 {
-  "id": "/Taaza-tokri/admin.html",
+  "id": "./admin.html",
   "name": "Taaza Tokri \u2014 Admin Panel",
   "short_name": "TT Admin",
-  "description": "Taaza Tokri store orders, sabzi rates, photos aur delivery staff control panel.",
+  "description": "Taaza Tokri store orders, live GPS map, sabzi rates, photos aur delivery staff control panel.",
   "start_url": "./admin.html",
   "scope": "./",
   "display": "standalone",

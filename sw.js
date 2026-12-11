@@ -1,7 +1,8 @@
-const CACHE = 'taaza-tokri-v4';
+const CACHE = 'taaza-tokri-v6';
 const CORE = [
   './',
   './index.html',
+  './app.html',
   './admin.html',
   './delivery.html',
   './manifest.json',

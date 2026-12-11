@@ -1,9 +1,9 @@
 {
-  "id": "/Taaza-tokri/",
+  "id": "./app.html",
   "name": "Taaza Tokri \u2014 Fresh Sabzi Delivery",
   "short_name": "Taaza Tokri",
   "description": "Mandi jaisi taazi sabzi aur fal seedhe aapke flat tak.",
-  "start_url": "./index.html",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

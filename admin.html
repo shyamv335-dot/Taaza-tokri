@@ -68,6 +68,7 @@ input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
 <script>
+var ADMIN_EMAIL = "shyamv335@gmail.com";
 var FIREBASE_CONFIG = {
   apiKey: "AIzaSyBlcshVANH1MLoNAci9yXzPFP5YT0583uY",
   authDomain: "taaza-tokri-d3ba0.firebaseapp.com",
@@ -112,6 +113,7 @@ var DEFAULT_SETTINGS = {
   deliveryFee: 25,
   upiId: "taazatokri@upi",
   upiName: "Taaza Tokri",
+  storePhone: "",
   societies: ["Green Valley Apartments", "Shanti Residency", "Sunrise Heights"],
   tgToken: "",
   tgChatId: ""
@@ -145,6 +147,7 @@ var unsubs = [];
 var adminMap = null;
 var adminLayer = null;
 var adminMapFitted = false;
+var lastOrdersSig = "";
 var app = document.getElementById("app");
 
 function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
@@ -162,8 +165,30 @@ function agoText(ts){
   return Math.round(min/60) + " hr pehle";
 }
 
+function ordersSignature(list){
+  return list.map(function(o){
+    return o.id+":"+o.status+":"+(o.deliveredBy||"")+":"+(o.total||0)+":"+(o.deliveryLoc&&o.deliveryLoc.lat!=null?"1":"0");
+  }).join("|");
+}
+
+function updateTabBadges(){
+  var pending = S.orders.filter(function(o){return o.status >= 0 && o.status < 3}).length;
+  var ob = document.getElementById("tab-orders");
+  if(ob) ob.textContent = "Orders (" + pending + ")";
+  var sb = document.getElementById("tab-staff");
+  if(sb) sb.textContent = "Staff (" + S.staff.length + ")";
+  var pl = document.getElementById("live-pill");
+  if(pl) pl.textContent = S.connected ? "🟢 LIVE" : "⏳ WAIT";
+}
+
 function destroyAdminMap(){
   if(adminMap){ try{adminMap.remove()}catch(e){} adminMap=null; adminLayer=null; adminMapFitted=false; }
+}
+
+function panAdminMap(lat, lng){
+  if(adminMap && lat != null && lng != null){
+    adminMap.setView([lat, lng], 17);
+  }
 }
 
 function switchTab(t){
@@ -174,11 +199,7 @@ function switchTab(t){
 
 function focusOnMap(lat, lng){
   switchTab("map");
-  setTimeout(function(){
-    if(adminMap && lat != null && lng != null){
-      adminMap.setView([lat, lng], 17);
-    }
-  }, 250);
+  setTimeout(function(){ panAdminMap(lat, lng); }, 250);
 }
 
 function updateAdminMap(){
@@ -195,7 +216,6 @@ function updateAdminMap(){
   adminLayer.clearLayers();
   var pts = [];
 
-  // 1. Plot Delivery Boys live pins
   var seenDeliv = {};
   S.deliveryLocs.forEach(function(dl){
     if(dl.lat == null || dl.lng == null) return;
@@ -207,7 +227,6 @@ function updateAdminMap(){
     pts.push([dl.lat, dl.lng]);
   });
 
-  // Also check any status==2 order with deliveryLoc not in delivery_locations
   S.orders.forEach(function(o){
     if(o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null && !seenDeliv[o.deliveredBy]){
       var m = L.marker([o.deliveryLoc.lat, o.deliveryLoc.lng], {icon: makeEmojiIcon("🛵")}).addTo(adminLayer);
@@ -216,7 +235,6 @@ function updateAdminMap(){
     }
   });
 
-  // 2. Plot Active Customer Orders with GPS pin
   var activeOrds = S.orders.filter(function(o){return o.status >= 0 && o.status < 3 && o.customerLoc && o.customerLoc.lat != null});
   activeOrds.forEach(function(o){
     var m = L.marker([o.customerLoc.lat, o.customerLoc.lng], {icon: makeEmojiIcon("🏠")}).addTo(adminLayer);
@@ -224,7 +242,6 @@ function updateAdminMap(){
     m.bindPopup("<b>🏠 "+esc(o.customerName)+" (#"+esc(o.id)+")</b><br>"+esc(o.society)+", "+esc(o.flat)+"<br>Bill: ₹"+o.total+" · <a target='_blank' href='"+gUrl+"'>Google Maps</a>");
     pts.push([o.customerLoc.lat, o.customerLoc.lng]);
 
-    // Dashed line between delivery boy & customer if out for delivery
     if(o.status === 2 && o.deliveryLoc && o.deliveryLoc.lat != null){
       L.polyline([[o.deliveryLoc.lat, o.deliveryLoc.lng], [o.customerLoc.lat, o.customerLoc.lng]], {color: "#1b4332", weight: 2.5, dashArray: "5,7"}).addTo(adminLayer);
     }
@@ -236,7 +253,6 @@ function updateAdminMap(){
     else adminMap.fitBounds(pts, {padding: [36, 36], maxZoom: 16});
   }
 
-  // Update summary list below map
   var listEl = document.getElementById("map-summary");
   if(listEl){
     var html = '<div class="card"><h3 style="margin-bottom:8px">🛵 Delivery Boys Live ('+S.deliveryLocs.length+')</h3>';
@@ -247,7 +263,7 @@ function updateAdminMap(){
         var stName = (S.staff.find(function(x){return x.id===dl.id}) || {}).name || dl.id;
         return '<div class="row sp" style="padding:7px 0;border-bottom:1px solid var(--bd)">' +
           '<div><b>🛵 '+esc(stName)+'</b><div class="mut">'+(dl.active?'🟢 Live ON':'⚪ OFF')+' · '+agoText(dl.updatedAt)+'</div></div>' +
-          (dl.lat!=null ? '<button class="btn sm ghost" onclick="adminMap.setView(['+dl.lat+','+dl.lng+'],17)">Dekhein</button>' : '') +
+          (dl.lat!=null ? '<button class="btn sm ghost" onclick="panAdminMap('+dl.lat+','+dl.lng+')">Dekhein</button>' : '') +
           '</div>';
       }).join("");
     }
@@ -258,7 +274,7 @@ function updateAdminMap(){
       html += activeOrds.map(function(o){
         return '<div class="row sp" style="padding:7px 0;border-bottom:1px solid var(--bd)">' +
           '<div><b>#'+esc(o.id)+' · '+esc(o.customerName)+'</b><div class="mut">'+esc(o.society)+', '+esc(o.flat)+' · ₹'+o.total+'</div></div>' +
-          '<button class="btn sm blue" onclick="adminMap.setView(['+o.customerLoc.lat+','+o.customerLoc.lng+'],17)">Pin</button>' +
+          '<button class="btn sm blue" onclick="panAdminMap('+o.customerLoc.lat+','+o.customerLoc.lng+')">Pin</button>' +
           '</div>';
       }).join("");
     }
@@ -324,7 +340,8 @@ function handleFbError(err){
   } else {
     fbError = "Firebase error: " + (err ? err.message : "");
   }
-  if(S.tab !== "map") render();
+  if(S.tab === "orders") render();
+  else toast(fbError);
 }
 
 function stopListeners(){
@@ -337,12 +354,20 @@ function startListeners(){
   stopListeners();
   if(!db) return;
 
+  // BUG FIX: Each listener only re-renders its OWN tab so typing in Settings/Products/Staff is NEVER wiped!
   unsubs.push(db.collection("orders").onSnapshot(function(snap){
     S.connected = true; fbError = "";
     S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
     S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
-    if(S.tab === "map" && adminMap) updateAdminMap();
-    else render();
+    updateTabBadges();
+    var sig = ordersSignature(S.orders);
+    if(S.tab === "map" && adminMap){
+      updateAdminMap();
+    } else if(S.tab === "orders" && sig !== lastOrdersSig){
+      lastOrdersSig = sig;
+      render();
+    }
+    lastOrdersSig = sig;
   }, handleFbError));
 
   unsubs.push(db.collection("delivery_locations").onSnapshot(function(snap){
@@ -354,19 +379,23 @@ function startListeners(){
     S.connected = true;
     S.products = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
     S.products.sort(function(a,b){return (a.name||"").localeCompare(b.name||"")});
-    if(S.tab !== "map") render();
+    updateTabBadges();
+    if(S.tab === "products") render();
   }, handleFbError));
 
   unsubs.push(db.collection("staff").onSnapshot(function(snap){
     S.staff = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
+    updateTabBadges();
     if(S.tab === "map" && adminMap) updateAdminMap();
-    else render();
+    else if(S.tab === "staff") render();
   }, function(){}));
 
   unsubs.push(db.collection("settings").doc("store").onSnapshot(function(doc){
     if(doc.exists){
       S.settings = Object.assign({}, DEFAULT_SETTINGS, doc.data());
-      if(S.tab !== "map") render();
+      // Only update Settings tab if user isn't currently focused inside an input there
+      var activeTag = document.activeElement ? document.activeElement.tagName : "";
+      if(S.tab === "settings" && activeTag !== "INPUT" && activeTag !== "TEXTAREA") render();
     }
   }, handleFbError));
 }
@@ -374,14 +403,24 @@ function startListeners(){
 if(auth){
   auth.onAuthStateChanged(function(user){
     S.authReady = true;
-    S.user = user || null;
-    S.loginErr = "";
     fbError = "";
     destroyAdminMap();
     if(user){
+      // SECURITY FIX: Only exact Admin email is allowed into Admin Panel
+      if((user.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()){
+        stopListeners();
+        S.user = null;
+        S.loginErr = "Access Denied! Ye account Admin nahi hai. Delivery Partner ho to Delivery Login portal use karein.";
+        auth.signOut().catch(function(){});
+        render();
+        return;
+      }
+      S.user = user;
+      S.loginErr = "";
       startListeners();
     } else {
       stopListeners();
+      S.user = null;
       S.orders = []; S.products = []; S.staff = []; S.deliveryLocs = [];
     }
     render();
@@ -392,9 +431,14 @@ if(auth){
 
 function doAdminLogin(e){
   if(e) e.preventDefault();
-  var email = (document.getElementById("em").value || "").trim();
+  var email = (document.getElementById("em").value || "").trim().toLowerCase();
   var pass = document.getElementById("pw").value || "";
   if(!email || !pass){ S.loginErr = "Email aur Password dono daalein."; render(); return; }
+  if(email !== ADMIN_EMAIL.toLowerCase()){
+    S.loginErr = "Ye Admin Email nahi hai. Sirf Store Admin hi yahan login kar sakta hai.";
+    render();
+    return;
+  }
   S.busy = true; S.loginErr = ""; render();
 
   auth.signInWithEmailAndPassword(email, pass)
@@ -423,7 +467,9 @@ function doLogout(){
 }
 
 function setOrderStatus(id, status){
-  db.collection("orders").doc(id).update({status: status})
+  var upd = {status: status};
+  if(status === 3) upd.deliveredAt = Date.now();
+  db.collection("orders").doc(id).update(upd)
     .then(function(){toast("Status update ho gaya")})
     .catch(handleFbError);
 }
@@ -468,12 +514,20 @@ function addProduct(){
     .catch(handleFbError);
 }
 
+// SAFE FIX: Only adds missing default items — never wipes custom rates or uploaded photos!
 function seedDefaults(){
+  var existingIds = {};
+  S.products.forEach(function(p){ existingIds[String(p.id)] = true; });
+  var missing = DEFAULT_PRODUCTS.filter(function(p){ return !existingIds[String(p.id)]; });
+  if(!missing.length){
+    toast("Saare 10 default items pehle se maujood hain (aapke rates & photos safe hain).");
+    return;
+  }
+  if(!confirm("Kya " + missing.length + " missing default items add karein? (Purane items aur photos safe rahenge)")) return;
   var batch = db.batch();
-  DEFAULT_PRODUCTS.forEach(function(p){ batch.set(db.collection("products").doc(p.id), p); });
-  batch.set(db.collection("settings").doc("store"), Object.assign({}, DEFAULT_SETTINGS, S.settings));
+  missing.forEach(function(p){ batch.set(db.collection("products").doc(p.id), p); });
   batch.commit()
-    .then(function(){toast("10 Default Items Firestore me save ho gaye!")})
+    .then(function(){toast(missing.length + " Default Items save ho gaye!")})
     .catch(handleFbError);
 }
 
@@ -504,12 +558,13 @@ function saveSettings(){
     deliveryFee: Number(document.getElementById("st_fee").value) || 25,
     upiId: document.getElementById("st_upi").value.trim(),
     upiName: document.getElementById("st_upiname").value.trim() || "Taaza Tokri",
+    storePhone: (document.getElementById("st_phone").value || "").replace(/\D/g, "").slice(-10),
     societies: document.getElementById("st_soc").value.split(",").map(function(s){return s.trim()}).filter(Boolean),
     tgToken: (document.getElementById("st_tg_tok").value || "").trim(),
     tgChatId: (document.getElementById("st_tg_cid").value || "").trim()
   };
   db.collection("settings").doc("store").set(st)
-    .then(function(){toast("Settings save ho gayi!")})
+    .then(function(){toast("✅ Sab Settings save ho gayi!")})
     .catch(handleFbError);
 }
 
@@ -557,6 +612,7 @@ function render(){
       '<button class="btn" type="submit" style="width:100%;margin-top:4px" '+(S.busy?"disabled":"")+'>'+(S.busy?"Login ho raha hai...":"Secure Login")+'</button>' +
       '</form>' +
       '<button class="link-btn" type="button" onclick="resetPassword()">Password bhool gaye? Reset link bhejein</button>' +
+      '<div style="margin-top:14px"><a href="./" class="mut" style="text-decoration:none;font-weight:600">← Website Home</a></div>' +
       '</div>';
     return;
   }
@@ -568,13 +624,13 @@ function render(){
   var codCash = todayOrders.filter(function(o){return o.status === 3 && o.payMethod === "Cash on Delivery"}).reduce(function(a,b){return a + (b.total||0)}, 0);
 
   var h = '<div class="top"><div><b>🛡️ Taaza Tokri Admin</b><div style="font-size:11px;opacity:.9">'+esc(S.user.email)+'</div></div>' +
-    '<div class="top-r"><span class="pill">'+(S.connected?"🟢 LIVE":"⏳ WAIT")+'</span>' +
+    '<div class="top-r"><span id="live-pill" class="pill">'+(S.connected?"🟢 LIVE":"⏳ WAIT")+'</span>' +
     '<button class="btn topbtn" onclick="doLogout()">Logout</button></div></div>' +
     '<div class="tabs">' +
-    '<button class="tab '+(S.tab==="orders"?"on":"")+'" onclick="switchTab(\'orders\')">Orders ('+pending+')</button>' +
+    '<button id="tab-orders" class="tab '+(S.tab==="orders"?"on":"")+'" onclick="switchTab(\'orders\')">Orders ('+pending+')</button>' +
     '<button class="tab '+(S.tab==="map"?"on":"")+'" onclick="switchTab(\'map\')">📍 Live Map</button>' +
     '<button class="tab '+(S.tab==="products"?"on":"")+'" onclick="switchTab(\'products\')">Sabzi</button>' +
-    '<button class="tab '+(S.tab==="staff"?"on":"")+'" onclick="switchTab(\'staff\')">Staff ('+S.staff.length+')</button>' +
+    '<button id="tab-staff" class="tab '+(S.tab==="staff"?"on":"")+'" onclick="switchTab(\'staff\')">Staff ('+S.staff.length+')</button>' +
     '<button class="tab '+(S.tab==="settings"?"on":"")+'" onclick="switchTab(\'settings\')">Settings</button>' +
     '</div><div class="pad">';
 
@@ -584,6 +640,7 @@ function render(){
     var filtered = S.orders.filter(function(o){
       if(S.filter==="active") return o.status >= 0 && o.status < 3;
       if(S.filter==="done") return o.status === 3;
+      if(S.filter==="cancel") return o.status === -1;
       return true;
     });
 
@@ -594,10 +651,11 @@ function render(){
       '<div class="row" style="margin-bottom:12px">' +
       '<button class="btn sm '+(S.filter==="all"?"":"ghost")+'" onclick="S.filter=\'all\';render()">Sabhi</button>' +
       '<button class="btn sm '+(S.filter==="active"?"":"ghost")+'" onclick="S.filter=\'active\';render()">Pending</button>' +
-      '<button class="btn sm '+(S.filter==="done"?"":"ghost")+'" onclick="S.filter=\'done\';render()">Delivered</button></div>';
+      '<button class="btn sm '+(S.filter==="done"?"":"ghost")+'" onclick="S.filter=\'done\';render()">Delivered</button>' +
+      '<button class="btn sm '+(S.filter==="cancel"?"":"ghost")+'" onclick="S.filter=\'cancel\';render()">Cancelled</button></div>';
 
     if(!filtered.length){
-      h += '<div class="card mut" style="text-align:center">Abhi koi order nahi aaya hai</div>';
+      h += '<div class="card mut" style="text-align:center">Is category me koi order nahi hai</div>';
     } else {
       h += filtered.map(function(o){
         var dt = o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "";
@@ -644,10 +702,10 @@ function render(){
       '<div id="np_prev">'+(S.newImgData?'<img src="'+S.newImgData+'" style="width:48px;height:48px;border-radius:10px;object-fit:cover">':'<span class="mut">Ya neeche URL daalein (optional)</span>')+'</div></div>' +
       '<input id="np_imgurl" placeholder="Photo URL (optional — https://...)">' +
       '<div class="row sp"><button class="btn" onclick="addProduct()">Item Save Karein</button>' +
-      '<button class="btn ghost" onclick="seedDefaults()">10 Default Items Load Karein</button></div></div>';
+      '<button class="btn ghost" onclick="seedDefaults()">Missing Default Items Load</button></div></div>';
 
     if(!S.products.length){
-      h += '<div class="card mut" style="text-align:center">Database khaali hai — upar <b>"10 Default Items Load Karein"</b> button dabaiye.</div>';
+      h += '<div class="card mut" style="text-align:center">Database khaali hai — upar <b>"Missing Default Items Load"</b> button dabaiye.</div>';
     }
 
     h += S.products.map(function(p){
@@ -694,6 +752,8 @@ function render(){
       '<div style="flex:1"><label class="mut">Delivery Charge (₹)</label><input id="st_fee" type="number" value="'+S.settings.deliveryFee+'"></div></div>' +
       '<div class="row"><div style="flex:1"><label class="mut">UPI ID (Payment ke liye)</label><input id="st_upi" value="'+esc(S.settings.upiId)+'"></div>' +
       '<div style="flex:1"><label class="mut">Store Name (UPI par)</label><input id="st_upiname" value="'+esc(S.settings.upiName)+'"></div></div>' +
+      '<label class="mut">Store WhatsApp / Contact Number (Website ke liye, 10 digit)</label>' +
+      '<input id="st_phone" type="tel" maxlength="10" placeholder="Jaise: 9876543210" value="'+esc(S.settings.storePhone||"")+'">' +
       '<label class="mut">Societies (comma se alag karein)</label>' +
       '<textarea id="st_soc" rows="3">'+esc((S.settings.societies||[]).join(", "))+'</textarea></div>' +
 

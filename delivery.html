@@ -50,6 +50,7 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"S
 .btn.sm{padding:8px 10px;font-size:12px}
 .btn.full{width:100%}
 .btn.topbtn{background:rgba(255,255,255,.2);color:#fff;padding:6px 10px;font-size:12px}
+.link-btn{background:transparent;border:0;color:var(--o);font-size:13px;font-weight:600;margin-top:12px;cursor:pointer}
 .pill{padding:4px 8px;border-radius:8px;font-size:11px;font-weight:700;background:#fff;color:#241912}
 .st-tag{padding:3px 8px;border-radius:8px;font-size:11px;font-weight:700;background:var(--bg);color:var(--o);border:1px solid var(--bd)}
 .st-tag.done{color:var(--g)}
@@ -68,7 +69,6 @@ input{width:100%;padding:12px;border-radius:11px;border:1px solid var(--bd);back
 <body>
 <div id="app" class="wrap"></div>
 
-<!-- Full Map Modal (lives outside #app so live updates never flicker it) -->
 <div id="map-modal" class="modal" onclick="if(event.target===this)closeMapModal()">
   <div class="modal-box">
     <div class="modal-head">
@@ -86,6 +86,7 @@ input{width:100%;padding:12px;border-radius:11px;border:1px solid var(--bd);back
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
 <script>
+var ADMIN_EMAIL = "shyamv335@gmail.com";
 var FIREBASE_CONFIG = {
   apiKey: "AIzaSyBlcshVANH1MLoNAci9yXzPFP5YT0583uY",
   authDomain: "taaza-tokri-d3ba0.firebaseapp.com",
@@ -130,6 +131,7 @@ var unsub = null;
 var gpsWatchId = null;
 var wakeLock = null;
 var modalMap = null, modalDelivM = null, modalCustM = null;
+var lastRenderSig = "";
 var app = document.getElementById("app");
 
 function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
@@ -148,6 +150,12 @@ function calcDistText(lat1, lng1, lat2, lng2){
   return (m/1000).toFixed(1) + " km door";
 }
 
+function ordersSignature(list){
+  return list.map(function(o){
+    return o.id+":"+o.status+":"+(o.deliveredBy||"")+":"+(o.total||0);
+  }).join("|");
+}
+
 // ================= LIVE GPS TRACKING BROADCAST =================
 function requestWakeLock(){
   try {
@@ -161,13 +169,12 @@ function releaseWakeLock(){
 function pushLiveLocation(force){
   if(!S.user || !db || S.myLat == null || S.myLng == null) return;
   var now = Date.now();
-  if(!force && (now - S.lastSent) < 8000) return; // throttle: max once every 8 seconds
+  if(!force && (now - S.lastSent) < 8000) return;
   S.lastSent = now;
 
   var email = S.user.email.toLowerCase();
   var locObj = { lat: S.myLat, lng: S.myLng, updatedAt: now };
 
-  // 1. Update delivery_locations/{email} so Admin sees live pin on Map
   db.collection("delivery_locations").doc(email).set({
     email: email,
     lat: S.myLat,
@@ -176,7 +183,6 @@ function pushLiveLocation(force){
     active: true
   }, {merge: true}).catch(function(){});
 
-  // 2. Update every active Out-for-Delivery order assigned to me so Customer sees live pin
   S.orders.forEach(function(o){
     if(o.status === 2 && (!o.deliveredBy || o.deliveredBy.toLowerCase() === email)){
       db.collection("orders").doc(o.id).update({ deliveryLoc: locObj }).catch(function(){});
@@ -286,7 +292,7 @@ function closeMapModal(){
 function handleFbError(err){
   if(err && err.code === "permission-denied"){
     var em = S.user ? S.user.email : "";
-    fbError = "Access Denied! Admin Panel → Delivery tab me apna email (" + em + ") add karwayein aur Firestore Rules publish karwayein.";
+    fbError = "Access Denied! Admin Panel → Staff tab me apna email (" + em + ") add karwayein aur Firestore Rules publish karwayein.";
   } else {
     fbError = "Error: " + (err ? err.message : "");
   }
@@ -300,29 +306,63 @@ function startOrders(){
     S.connected = true; fbError = "";
     S.orders = snap.docs.map(function(d){return Object.assign({id:d.id}, d.data())});
     S.orders.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
-    // Auto-start GPS if I have any active Out-for-Delivery order
     var myEmail = S.user ? S.user.email.toLowerCase() : "";
     var hasActiveRide = S.orders.some(function(o){return o.status === 2 && o.deliveredBy && o.deliveredBy.toLowerCase() === myEmail});
     if(hasActiveRide && !S.gpsOn) startGps(true);
-    render();
+
+    // BUG FIX: Don't re-render DOM every 8 sec when only GPS coordinates changed!
+    var sig = ordersSignature(S.orders);
+    if(sig !== lastRenderSig){
+      lastRenderSig = sig;
+      render();
+    } else {
+      updateGpsBanner();
+    }
   }, handleFbError);
 }
 
 if(auth){
   auth.onAuthStateChanged(function(user){
-    S.authReady = true;
-    S.user = user || null;
-    S.loginErr = "";
     fbError = "";
     if(user){
-      startOrders();
+      var email = (user.email || "").toLowerCase();
+      if(email === ADMIN_EMAIL.toLowerCase()){
+        S.authReady = true; S.user = user; S.loginErr = "";
+        lastRenderSig = "";
+        startOrders();
+        render();
+        return;
+      }
+      // Verify staff doc exists before allowing delivery access
+      db.collection("staff").doc(email).get().then(function(doc){
+        S.authReady = true;
+        if(doc.exists){
+          S.user = user; S.loginErr = "";
+          lastRenderSig = "";
+          startOrders();
+        } else {
+          S.user = null;
+          S.loginErr = "Aapka Delivery Access active nahi hai. Store Admin se Staff tab me apna email (" + email + ") add karwayein.";
+          auth.signOut().catch(function(){});
+        }
+        render();
+      }).catch(function(){
+        // Fallback if old rules haven't added staff self-read yet — still allow orders load
+        S.authReady = true; S.user = user; S.loginErr = "";
+        lastRenderSig = "";
+        startOrders();
+        render();
+      });
     } else {
+      S.authReady = true;
+      S.user = null;
       stopGps(true);
       if(unsub){ try{unsub()}catch(e){} unsub = null; }
       S.connected = false;
       S.orders = [];
+      lastRenderSig = "";
+      render();
     }
-    render();
   });
 } else {
   S.authReady = true;
@@ -330,7 +370,7 @@ if(auth){
 
 function doLogin(e){
   if(e) e.preventDefault();
-  var email = (document.getElementById("em").value || "").trim();
+  var email = (document.getElementById("em").value || "").trim().toLowerCase();
   var pass = document.getElementById("pw").value || "";
   if(!email || !pass){ S.loginErr = "Email aur Password dono daalein."; render(); return; }
   S.busy = true; S.loginErr = ""; render();
@@ -341,6 +381,14 @@ function doLogin(e){
       S.loginErr = "Galat Email ya Password. Admin se apna Delivery Login puchhein.";
       render();
     });
+}
+
+function resetPassword(){
+  var email = (document.getElementById("em").value || "").trim();
+  if(!email){ toast("Pehle upar apna Delivery Email likhein"); return; }
+  auth.sendPasswordResetEmail(email)
+    .then(function(){ toast("Password reset link aapke email par bhej diya gaya hai!"); })
+    .catch(function(err){ toast("Reset error: " + err.message); });
 }
 
 function doLogout(){
@@ -395,7 +443,10 @@ function render(){
       '<input id="em" type="email" autocomplete="username" placeholder="Delivery Email" required>' +
       '<input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>' +
       '<button class="btn full" type="submit" style="margin-top:6px" '+(S.busy?"disabled":"")+'>'+(S.busy?"Login ho raha hai...":"Login Karein")+'</button>' +
-      '</form></div>';
+      '</form>' +
+      '<button class="link-btn" type="button" onclick="resetPassword()">Password bhool gaye? Reset link bhejein</button>' +
+      '<div style="margin-top:14px"><a href="./" class="mut" style="text-decoration:none;font-weight:600">← Website Home</a></div>' +
+      '</div>';
     return;
   }
 
