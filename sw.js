@@ -1,4 +1,4 @@
-const CACHE = 'taaza-tokri-v8';
+const CACHE = 'taaza-tokri-v9';
 const CORE = [
   './',
   './index.html',

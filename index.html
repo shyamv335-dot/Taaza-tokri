@@ -65,6 +65,12 @@ a{color:inherit;text-decoration:none}
 .hero p{color:var(--mut);font-size:16px;max-width:540px;margin-bottom:22px}
 .hero-btns{display:flex;flex-wrap:wrap;gap:10px}
 .hero-card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:20px;box-shadow:var(--sh)}
+
+.web-dv{margin:10px 0 4px;border-radius:14px;overflow:hidden;border:1.5px solid var(--g);background:#0f1711;position:relative;aspect-ratio:16/9;display:none}
+.web-dv video,.web-dv iframe,.web-dv img{width:100%;height:100%;object-fit:cover;display:block;border:0}
+.web-dv-tag{position:absolute;top:8px;left:8px;background:rgba(27,67,50,.88);color:#fff;font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;z-index:2}
+.web-dv-cap{font-size:12.5px;font-weight:600;color:var(--g);margin-top:6px;display:none}
+
 .stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
 .stat{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:12px 8px;text-align:center}
 .stat b{display:block;font-size:18px;color:var(--g)}
@@ -151,6 +157,8 @@ a{color:inherit;text-decoration:none}
         <span style="font-size:12px;font-weight:700;color:var(--g)">🟢 Orders Open</span>
       </div>
       <p style="font-size:13px;color:var(--mut)">Seedhe mandi se chuni hui quality, sahi wazan, UPI ya Cash on Delivery, aur live GPS tracking ke saath doorstep delivery.</p>
+      <div id="web-dv" class="web-dv"></div>
+      <div id="web-dv-cap" class="web-dv-cap"></div>
       <div class="stat-row">
         <div class="stat"><b id="st-min">₹150</b><small>Min Order</small></div>
         <div class="stat"><b id="st-free">₹200+</b><small>Free Delivery</small></div>
@@ -396,6 +404,44 @@ try {
         var fp = document.getElementById("foot-phone");
         if(fp) fp.innerHTML = ' · 📞 <a href="tel:'+ph+'" style="color:var(--g);font-weight:700">'+ph+'</a>';
       }
+    });
+
+    var webReelTimer = null;
+    db.collection("settings").doc("daily_video").onSnapshot(function(doc){
+      var box = document.getElementById("web-dv");
+      var cap = document.getElementById("web-dv-cap");
+      if(webReelTimer){ clearInterval(webReelTimer); webReelTimer = null; }
+      if(!box || !doc.exists){ if(box) box.style.display="none"; if(cap) cap.style.display="none"; return; }
+      var dv = doc.data();
+      if(dv.active === false){ box.style.display="none"; if(cap) cap.style.display="none"; return; }
+      var dt = dv.updatedAt ? new Date(dv.updatedAt) : null, nw = new Date();
+      var isToday = dt && dt.getFullYear()===nw.getFullYear() && dt.getMonth()===nw.getMonth() && dt.getDate()===nw.getDate();
+      var tag = '<span class="web-dv-tag">' + (isToday ? '🟢 AAJ KA FRESH VIDEO' : '🎬 FRESH UPDATE') + '</span>';
+      if((dv.mode==="video" && dv.videoData) || (dv.mode==="url" && dv.videoUrl)){
+        box.innerHTML = tag + '<video src="'+esc(dv.mode==="video"?dv.videoData:dv.videoUrl)+'" autoplay muted loop playsinline></video>';
+        box.style.display = "block";
+      } else if(dv.mode==="youtube" && dv.youtubeId){
+        var yt = encodeURIComponent(dv.youtubeId);
+        box.innerHTML = tag + '<iframe src="https://www.youtube.com/embed/'+yt+'?autoplay=1&mute=1&loop=1&playlist='+yt+'&playsinline=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+        box.style.display = "block";
+      } else if(dv.mode==="reel" && Array.isArray(dv.frames) && dv.frames.length){
+        var fi = 0;
+        box.innerHTML = tag + '<img id="web-dv-img" src="'+esc(dv.frames[0])+'" alt="Aaj ki taazi sabzi">';
+        box.style.display = "block";
+        if(dv.frames.length > 1){
+          webReelTimer = setInterval(function(){
+            fi = (fi + 1) % dv.frames.length;
+            var im = document.getElementById("web-dv-img");
+            if(im) im.src = dv.frames[fi];
+          }, 2200);
+        }
+      } else {
+        box.style.display = "none";
+      }
+      if(cap && dv.caption && box.style.display === "block"){
+        cap.textContent = "🥬 " + dv.caption;
+        cap.style.display = "block";
+      } else if(cap){ cap.style.display = "none"; }
     });
   }
 } catch(e){}

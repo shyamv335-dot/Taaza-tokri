@@ -60,6 +60,13 @@ input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px
 .file-lbl{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:9px;border:1px dashed var(--g2);color:var(--g2);font-size:12px;font-weight:600;cursor:pointer;background:var(--bg)}
 #admin-map{width:100%;height:360px;border-radius:14px;border:1px solid var(--bd);overflow:hidden;z-index:1}
 .pin-ico{font-size:26px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+
+.dv-prev{width:100%;aspect-ratio:16/9;background:#0f1711;border-radius:12px;overflow:hidden;position:relative;margin:8px 0;border:1px solid var(--bd)}
+.dv-prev video,.dv-prev iframe,.dv-prev img{width:100%;height:100%;object-fit:cover;display:block;border:0}
+.dv-thumbs{display:flex;gap:6px;overflow-x:auto;margin:6px 0}
+.dv-thumbs img{width:56px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--bd);flex-shrink:0}
+.vid-prog{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;color:var(--g2);margin:8px 0;display:none}
+
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#182418;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:999;max-width:90%;text-align:center}
 </style>
 </head>
@@ -142,7 +149,9 @@ var S = {
   deliveryLocs: [],
   settings: Object.assign({}, DEFAULT_SETTINGS),
   connected: false,
-  newImgData: ""
+  newImgData: "",
+  dailyVideo: null,
+  vidBusy: false
 };
 
 var STATUS_LIST = [
@@ -565,6 +574,12 @@ function startListeners(){
       if(S.tab === "settings" && activeTag !== "INPUT" && activeTag !== "TEXTAREA") render();
     }
   }, handleFbError));
+
+  unsubs.push(db.collection("settings").doc("daily_video").onSnapshot(function(doc){
+    S.dailyVideo = doc.exists ? doc.data() : null;
+    var activeTag = document.activeElement ? document.activeElement.tagName : "";
+    if(S.tab === "video" && activeTag !== "INPUT" && activeTag !== "TEXTAREA") render();
+  }, function(){}));
 }
 
 if(auth){
@@ -587,7 +602,7 @@ if(auth){
       stopListeners();
       S.user = null;
       S.orders = []; S.customers = []; S.feedbacks = []; S.deliveryFeedbacks = [];
-      S.products = []; S.staff = []; S.deliveryLocs = [];
+      S.products = []; S.staff = []; S.deliveryLocs = []; S.dailyVideo = null;
     }
     render();
   });
@@ -713,6 +728,300 @@ function removeDeliveryBoy(email){
     .catch(handleFbError);
 }
 
+
+// ================= DAILY FRESH SABZI VIDEO MANAGER (Admin) =================
+function setVidProg(msg){
+  var el = document.getElementById("vid-prog");
+  if(!el) return;
+  if(msg){ el.style.display = "block"; el.textContent = msg; }
+  else { el.style.display = "none"; el.textContent = ""; }
+}
+
+function parseYoutubeId(url){
+  var m = String(url || "").match(/(?:youtu\.be\/|youtube\.com\/(?:shorts\/|embed\/|watch\?v=|watch\?.+&v=))([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : "";
+}
+
+function getVidCaption(){
+  var el = document.getElementById("dv_cap");
+  var val = el ? el.value.trim() : "";
+  return val || (S.dailyVideo && S.dailyVideo.caption) || "Aaj subah mandi se aayi taazi sabzi! 🥬🍅";
+}
+
+function saveDailyVideoDoc(payload, okMsg){
+  payload.caption = getVidCaption();
+  payload.active = true;
+  payload.updatedAt = Date.now();
+  return db.collection("settings").doc("daily_video").set(payload).then(function(){
+    S.vidBusy = false;
+    setVidProg("");
+    toast(okMsg || "✅ Aaj ka Fresh Video Customer App par LIVE ho gaya!");
+  }).catch(function(err){
+    S.vidBusy = false;
+    setVidProg("");
+    handleFbError(err);
+  });
+}
+
+function extractFramesFromVideo(videoEl, maxDur, cb){
+  var count = 6;
+  var dur = Math.min(maxDur, videoEl.duration || 6);
+  if(dur < 1) dur = 1;
+  var vw = videoEl.videoWidth || 360, vh = videoEl.videoHeight || 202;
+  var tw = 380, th = Math.max(180, Math.round(tw * vh / vw));
+  if(th > 480){ th = 480; tw = Math.round(th * vw / vh); }
+  var c = document.createElement("canvas");
+  c.width = tw; c.height = th;
+  var ctx = c.getContext("2d");
+  var frames = [];
+  var idx = 0;
+
+  function grabNext(){
+    if(idx >= count){ cb(frames, Math.round(dur)); return; }
+    var t = Math.min(dur - 0.1, (idx / Math.max(1, count - 1)) * Math.max(0.2, dur - 0.2));
+    videoEl.onseeked = function(){
+      try {
+        ctx.drawImage(videoEl, 0, 0, tw, th);
+        frames.push(c.toDataURL("image/jpeg", 0.66));
+      } catch(e){}
+      idx++;
+      grabNext();
+    };
+    try { videoEl.currentTime = Math.max(0, t); }
+    catch(e){ idx++; grabNext(); }
+  }
+  grabNext();
+}
+
+function uploadDailyVideoFile(inp){
+  if(!inp.files || !inp.files[0]) return;
+  if(S.vidBusy){ toast("Pichhla video process ho raha hai, 5 sec rukein"); return; }
+  var file = inp.files[0];
+  S.vidBusy = true;
+
+  if(file.size <= 580 * 1024){
+    setVidProg("⏳ Video upload ho raha hai...");
+    var rd = new FileReader();
+    rd.onload = function(ev){
+      saveDailyVideoDoc({
+        mode: "video",
+        videoData: ev.target.result,
+        videoUrl: "",
+        youtubeId: "",
+        frames: [],
+        durationSec: 8
+      }, "✅ Aaj ka Fresh Video LIVE ho gaya!");
+    };
+    rd.onerror = function(){ S.vidBusy = false; setVidProg(""); toast("Video read error"); };
+    rd.readAsDataURL(file);
+    inp.value = "";
+    return;
+  }
+
+  setVidProg("🎬 Phone video ko 8 sec me fast compress kar rahe hain... (8-10 sec lagega)");
+  var objUrl = URL.createObjectURL(file);
+  var vid = document.createElement("video");
+  vid.muted = true;
+  vid.playsInline = true;
+  vid.preload = "auto";
+  vid.src = objUrl;
+
+  var done = false;
+  function cleanup(){
+    try { vid.pause(); } catch(e){}
+    try { URL.revokeObjectURL(objUrl); } catch(e){}
+  }
+
+  vid.onerror = function(){
+    if(done) return; done = true; cleanup();
+    S.vidBusy = false; setVidProg("");
+    toast("Ye video format support nahi hua — Photo Reel ya YouTube Shorts link use karein.");
+  };
+
+  vid.onloadedmetadata = function(){
+    var clipSec = Math.min(8, Math.max(3, vid.duration || 8));
+    var canRecord = typeof MediaRecorder !== "undefined" && typeof HTMLCanvasElement.prototype.captureStream === "function";
+    var mime = "";
+    if(canRecord){
+      var tries = ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
+      for(var i=0;i<tries.length;i++){
+        if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(tries[i])){ mime = tries[i]; break; }
+      }
+    }
+
+    if(!canRecord || !mime){
+      setVidProg("🎬 Smooth 8-sec Fresh Reel tayar ho rahi hai...");
+      extractFramesFromVideo(vid, clipSec, function(frames, dSec){
+        if(done) return; done = true; cleanup();
+        if(!frames.length){ S.vidBusy = false; setVidProg(""); toast("Video read nahi ho paya"); return; }
+        saveDailyVideoDoc({
+          mode: "reel", videoData: "", videoUrl: "", youtubeId: "",
+          frames: frames, durationSec: Math.max(6, Math.min(10, dSec || 8))
+        }, "✅ Aaj ki 8-Sec Fresh Video Reel LIVE ho gayi!");
+      });
+      return;
+    }
+
+    var vw = vid.videoWidth || 360, vh = vid.videoHeight || 202;
+    var tw = 320, th = Math.max(160, Math.round(tw * vh / vw));
+    if(th > 420){ th = 420; tw = Math.round(th * vw / vh); }
+    tw = tw - (tw % 2); th = th - (th % 2);
+    var c = document.createElement("canvas");
+    c.width = tw; c.height = th;
+    var ctx = c.getContext("2d");
+
+    var stream = c.captureStream(14);
+    var rec;
+    try {
+      rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 260000 });
+    } catch(e) {
+      rec = new MediaRecorder(stream);
+    }
+    var chunks = [];
+    rec.ondataavailable = function(ev){ if(ev.data && ev.data.size > 0) chunks.push(ev.data); };
+    rec.onstop = function(){
+      var blob = new Blob(chunks, { type: mime || "video/webm" });
+      if(blob.size > 560 * 1024 || blob.size < 2000){
+        setVidProg("🎬 Video size optimize karke 8-sec Reel bana rahe hain...");
+        extractFramesFromVideo(vid, clipSec, function(frames, dSec){
+          if(done) return; done = true; cleanup();
+          saveDailyVideoDoc({
+            mode: "reel", videoData: "", videoUrl: "", youtubeId: "",
+            frames: frames, durationSec: Math.max(6, Math.min(10, dSec || 8))
+          }, "✅ Aaj ki 8-Sec Fresh Video Reel LIVE ho gayi!");
+        });
+        return;
+      }
+      var r = new FileReader();
+      r.onload = function(ev){
+        if(done) return; done = true; cleanup();
+        saveDailyVideoDoc({
+          mode: "video", videoData: ev.target.result, videoUrl: "", youtubeId: "",
+          frames: [], durationSec: Math.round(clipSec)
+        }, "✅ Aaj ka " + Math.round(clipSec) + "-Sec Fresh Video LIVE ho gaya!");
+      };
+      r.readAsDataURL(blob);
+    };
+
+    var stopTimer = null;
+    function drawLoop(){
+      if(done || vid.paused || vid.ended) return;
+      try { ctx.drawImage(vid, 0, 0, tw, th); } catch(e){}
+      requestAnimationFrame(drawLoop);
+    }
+
+    vid.currentTime = 0;
+    vid.play().then(function(){
+      rec.start(250);
+      drawLoop();
+      stopTimer = setTimeout(function(){
+        try { vid.pause(); } catch(e){}
+        try { if(rec.state !== "inactive") rec.stop(); } catch(e){}
+      }, Math.round(clipSec * 1000));
+      vid.onended = function(){
+        if(stopTimer) clearTimeout(stopTimer);
+        try { if(rec.state !== "inactive") rec.stop(); } catch(e){}
+      };
+    }).catch(function(){
+      extractFramesFromVideo(vid, clipSec, function(frames, dSec){
+        if(done) return; done = true; cleanup();
+        saveDailyVideoDoc({
+          mode: "reel", videoData: "", videoUrl: "", youtubeId: "",
+          frames: frames, durationSec: Math.max(6, Math.min(10, dSec || 8))
+        }, "✅ Aaj ki Fresh Video Reel LIVE ho gayi!");
+      });
+    });
+  };
+  inp.value = "";
+}
+
+function uploadDailyReelPhotos(inp){
+  if(!inp.files || !inp.files.length) return;
+  if(S.vidBusy){ toast("Wait karein..."); return; }
+  var files = Array.prototype.slice.call(inp.files, 0, 5);
+  S.vidBusy = true;
+  setVidProg("📷 " + files.length + " photos se 8-sec Fresh Video Reel bana rahe hain...");
+  var frames = [];
+  var i = 0;
+
+  function processNext(){
+    if(i >= files.length){
+      if(!frames.length){ S.vidBusy = false; setVidProg(""); toast("Photos load nahi hui"); return; }
+      saveDailyVideoDoc({
+        mode: "reel", videoData: "", videoUrl: "", youtubeId: "",
+        frames: frames, durationSec: Math.max(6, Math.min(10, files.length * 2))
+      }, "✅ " + frames.length + " Photos ki Fresh Video Reel LIVE ho gayi!");
+      return;
+    }
+    var rd = new FileReader();
+    rd.onload = function(ev){
+      var im = new Image();
+      im.onload = function(){
+        var max = 460;
+        var w = im.width, h = im.height;
+        if(w > h){ h = Math.round(h * max / w); w = max; }
+        else { w = Math.round(w * max / h); h = max; }
+        var c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        var ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(im, 0, 0, w, h);
+        frames.push(c.toDataURL("image/jpeg", 0.72));
+        i++;
+        processNext();
+      };
+      im.onerror = function(){ i++; processNext(); };
+      im.src = ev.target.result;
+    };
+    rd.readAsDataURL(files[i]);
+  }
+  processNext();
+  inp.value = "";
+}
+
+function saveDailyVideoLink(){
+  var url = (document.getElementById("dv_link").value || "").trim();
+  if(!url){ toast("Pehle YouTube Shorts ya MP4 link paste karein"); return; }
+  var ytId = parseYoutubeId(url);
+  if(ytId){
+    saveDailyVideoDoc({
+      mode: "youtube", videoData: "", videoUrl: url, youtubeId: ytId, frames: [], durationSec: 10
+    }, "✅ YouTube Shorts Fresh Video LIVE ho gaya!");
+  } else if(/^https?:\/\//i.test(url)){
+    saveDailyVideoDoc({
+      mode: "url", videoData: "", videoUrl: url, youtubeId: "", frames: [], durationSec: 8
+    }, "✅ Direct Video Link LIVE ho gaya!");
+  } else {
+    toast("Sahi https:// video link ya YouTube Shorts link daalein");
+  }
+}
+
+function saveDailyVideoCaption(){
+  if(!S.dailyVideo){ toast("Pehle upar koi video ya photo reel upload karein"); return; }
+  db.collection("settings").doc("daily_video").set({
+    caption: getVidCaption(),
+    updatedAt: Date.now()
+  }, {merge: true}).then(function(){
+    toast("✅ Caption aur aaj ka time update ho gaya!");
+  }).catch(handleFbError);
+}
+
+function toggleDailyVideoActive(){
+  if(!S.dailyVideo) return;
+  var next = S.dailyVideo.active === false;
+  db.collection("settings").doc("daily_video").set({ active: next }, {merge: true})
+    .then(function(){ toast(next ? "🟢 Video Customer App par ON ho gaya" : "⚪ Video hide kar diya gaya"); })
+    .catch(handleFbError);
+}
+
+function deleteDailyVideo(){
+  if(!confirm("Kya aaj ka fresh video delete karna hai?")) return;
+  db.collection("settings").doc("daily_video").delete()
+    .then(function(){ toast("Video delete ho gaya"); })
+    .catch(handleFbError);
+}
+
 function saveSettings(){
   var st = {
     banner: document.getElementById("st_banner").value.trim(),
@@ -834,6 +1143,7 @@ function render(){
     '<button id="tab-feedback" class="tab '+(S.tab==="feedback"?"on":"")+'" onclick="switchTab(\'feedback\')">⭐ Feedback ('+(S.feedbacks.length+S.deliveryFeedbacks.length)+')</button>' +
     '<button class="tab '+(S.tab==="map"?"on":"")+'" onclick="switchTab(\'map\')">📍 Map</button>' +
     '<button class="tab '+(S.tab==="products"?"on":"")+'" onclick="switchTab(\'products\')">Sabzi</button>' +
+    '<button class="tab '+(S.tab==="video"?"on":"")+'" onclick="switchTab(\'video\')">🎬 Video</button>' +
     '<button id="tab-staff" class="tab '+(S.tab==="staff"?"on":"")+'" onclick="switchTab(\'staff\')">Staff ('+S.staff.length+')</button>' +
     '<button class="tab '+(S.tab==="settings"?"on":"")+'" onclick="switchTab(\'settings\')">Settings</button>' +
     '</div><div class="pad">';
@@ -1001,6 +1311,58 @@ function render(){
         '<button class="btn sm '+(p.inStock===false?"warn":"ghost")+'" onclick="toggleStock(\''+esc(p.id)+'\','+(p.inStock===false)+')">'+(p.inStock===false?"Out of Stock":"In Stock")+'</button>' +
         '<button class="btn sm danger" onclick="deleteProduct(\''+esc(p.id)+'\')">Delete</button></div></div>';
     }).join("");
+  }
+  else if(S.tab === "video"){
+    var dv = S.dailyVideo;
+    var isToday = false;
+    var upStr = "Abhi koi video upload nahi hai";
+    if(dv && dv.updatedAt){
+      var dt = new Date(dv.updatedAt), nw = new Date();
+      isToday = dt.getFullYear()===nw.getFullYear() && dt.getMonth()===nw.getMonth() && dt.getDate()===nw.getDate();
+      upStr = (isToday ? "🟢 Aaj Update Hua · " : "🟡 Purana Update · ") + dt.toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"numeric",minute:"2-digit",hour12:true});
+    }
+
+    h += '<div class="card">' +
+      '<div class="row sp" style="margin-bottom:6px"><h3>🎬 Aaj ka Fresh Sabzi Video (5–10 sec)</h3>' +
+      (dv ? '<span class="tag '+(dv.active===false?'org':'ok')+'">'+(dv.active===false?'HIDDEN':'🟢 LIVE')+'</span>' : '') + '</div>' +
+      '<p class="mut" style="margin-bottom:8px">'+upStr+'<br>Roz subah 5–10 sec ki taazi sabzi ka video ya 3–5 photo lagane se customers ko turant lagta hai ki aaj ka naya fresh maal aa gaya hai.</p>';
+
+    if(dv){
+      var prevHtml = "";
+      if((dv.mode === "video" && dv.videoData) || (dv.mode === "url" && dv.videoUrl)){
+        prevHtml = '<div class="dv-prev"><video src="'+esc(dv.mode==="video"?dv.videoData:dv.videoUrl)+'" autoplay muted loop playsinline controls></video></div>';
+      } else if(dv.mode === "youtube" && dv.youtubeId){
+        prevHtml = '<div class="dv-prev"><iframe src="https://www.youtube.com/embed/'+encodeURIComponent(dv.youtubeId)+'?mute=1&playsinline=1" allowfullscreen></iframe></div>';
+      } else if(dv.mode === "reel" && Array.isArray(dv.frames) && dv.frames.length){
+        prevHtml = '<div class="dv-prev"><img src="'+esc(dv.frames[0])+'" alt="Reel preview"></div>' +
+          '<div class="dv-thumbs">' + dv.frames.map(function(fr){ return '<img src="'+esc(fr)+'" alt="">'; }).join("") + '</div>';
+      }
+      h += prevHtml +
+        '<div class="row" style="margin-top:8px">' +
+        '<button class="btn sm '+(dv.active===false?'':'warn')+'" onclick="toggleDailyVideoActive()">'+(dv.active===false?'🟢 App Par Show Karein':'🙈 App Se Hide Karein')+'</button>' +
+        '<button class="btn sm danger" onclick="deleteDailyVideo()">🗑️ Delete</button></div>';
+    }
+    h += '</div>';
+
+    h += '<div class="card"><h3 style="margin-bottom:6px">📝 Video Caption (Customer ko dikhega)</h3>' +
+      '<input id="dv_cap" placeholder="Jaise: Aaj subah mandi se aayi taazi sabzi! 🥬🍅" value="'+esc((dv && dv.caption) || "Aaj subah mandi se aayi taazi sabzi! 🥬🍅")+'">' +
+      '<button class="btn sm ghost" onclick="saveDailyVideoCaption()">Caption &amp; Aaj ka Time Update Karein</button>' +
+      '<div id="vid-prog" class="vid-prog"></div></div>';
+
+    h += '<div class="card"><h3 style="margin-bottom:6px">📱 Tarika 1: Phone se 5–10 sec Video Upload (Free, Direct)</h3>' +
+      '<p class="mut" style="margin-bottom:10px">Apne phone camera se 5–8 second ka video shoot karein ya gallery se chunein — app khud compress karke Customer App par live chala dega.</p>' +
+      '<div class="row">' +
+      '<label class="file-lbl" style="padding:10px 14px;font-size:13px">🎥 Camera se Shoot Karein<input type="file" accept="video/*" capture="environment" style="display:none" onchange="uploadDailyVideoFile(this)"></label>' +
+      '<label class="file-lbl" style="padding:10px 14px;font-size:13px">📁 Gallery se Video Chunein<input type="file" accept="video/*" style="display:none" onchange="uploadDailyVideoFile(this)"></label></div></div>';
+
+    h += '<div class="card"><h3 style="margin-bottom:6px">📷 Tarika 2: 3–5 Taazi Photos se 8-Sec Video Reel (Sabse Tez)</h3>' +
+      '<p class="mut" style="margin-bottom:10px">Subah sabzi ki 3–5 photos ek saath select karein — Customer App me ye smooth zoom-in animation aur progress bar ke saath 8-second ki video reel ki tarah chalegi.</p>' +
+      '<label class="file-lbl" style="padding:10px 14px;font-size:13px">🖼️ 2 se 5 Photos Chunein<input type="file" accept="image/*" multiple style="display:none" onchange="uploadDailyReelPhotos(this)"></label></div>';
+
+    h += '<div class="card"><h3 style="margin-bottom:6px">🔗 Tarika 3: YouTube Shorts ya MP4 Link (Full HD)</h3>' +
+      '<p class="mut" style="margin-bottom:8px">Agar full HD video chalana ho, to YouTube Shorts (Unlisted/Public) ya direct .mp4 link yahan paste karein:</p>' +
+      '<input id="dv_link" placeholder="https://youtube.com/shorts/... ya https://.../sabzi.mp4" value="'+esc((dv && dv.videoUrl) || "")+'">' +
+      '<button class="btn" onclick="saveDailyVideoLink()">Link Save &amp; LIVE Karein</button></div>';
   }
   else if(S.tab === "staff"){
     h += '<div class="card"><h3 style="margin-bottom:6px">🛵 Naya Delivery Boy Jodein</h3>' +

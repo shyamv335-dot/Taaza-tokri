@@ -88,6 +88,26 @@ input,textarea{width:100%;padding:13px;border-radius:12px;border:1px solid var(-
 .link-btn{background:transparent;border:0;color:var(--g);font-size:13px;font-weight:700;cursor:pointer;padding:6px}
 .chk-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);margin-top:8px;cursor:pointer;font-size:13px}
 .chk-row input{width:18px;height:18px;margin:0;accent-color:var(--g)}
+
+.dv-card{background:var(--card);border:1.5px solid var(--g);border-radius:15px;overflow:hidden;margin-bottom:10px;box-shadow:0 4px 14px rgba(46,125,50,.10)}
+.dv-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;background:linear-gradient(90deg,rgba(46,125,50,.12),rgba(255,143,0,.08));border-bottom:1px solid var(--bd)}
+.dv-badge{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--g)}
+.dv-badge.old{color:var(--o)}
+.dv-stage{position:relative;width:100%;aspect-ratio:16/9;background:#0e1710;overflow:hidden}
+.dv-stage video,.dv-stage iframe{width:100%;height:100%;object-fit:cover;display:block;border:0}
+.dv-reel-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease;transform:scale(1)}
+.dv-reel-img.on{opacity:1;animation:dvZoom 3.2s linear forwards}
+@keyframes dvZoom{0%{transform:scale(1)}100%{transform:scale(1.09)}}
+.dv-progs{position:absolute;top:7px;left:8px;right:8px;display:flex;gap:4px;z-index:3}
+.dv-prog{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.35);overflow:hidden}
+.dv-prog i{display:block;height:100%;width:0;background:#fff;transition:width .2s linear}
+.dv-prog.done i{width:100%}
+.dv-prog.now i{width:100%;transition:width 2.2s linear}
+.dv-ctrls{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;z-index:4}
+.dv-cbtn{background:rgba(0,0,0,.62);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)}
+.dv-cap{padding:8px 11px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dv-mini{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:var(--card);border:1px solid var(--g);border-radius:12px;margin-bottom:10px;cursor:pointer;font-size:13px;font-weight:700;color:var(--g)}
+
 .toast{position:absolute;top:12px;left:12px;right:12px;background:#1b2a1b;color:#fff;padding:12px 14px;border-radius:12px;font-size:14px;z-index:999;text-align:center}
 </style>
 </head>
@@ -189,7 +209,12 @@ var S = {
   fbFood: 5,
   fbDeliv: 5,
   fbTags: [],
-  fbBusy: false
+  fbBusy: false,
+  dailyVideo: null,
+  dvHidden: false,
+  dvMuted: true,
+  dvPaused: false,
+  dvFrameIdx: 0
 };
 
 var app = document.getElementById("app");
@@ -198,6 +223,7 @@ var STATUS_LABELS = ["Order confirm", "Pack ho raha hai", "Delivery ke liye nikl
 var addrMap = null, addrMarker = null;
 var trackMap = null, trackDelivMarker = null, trackHomeMarker = null, trackLine = null;
 var renderedDoneId = null;
+var dvReelTimer = null;
 
 function esc(s){return String(s||"").replace(/[&<>"']/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
 function unitText(u){return u==="dozen"?"दर्जन":u==="gaddi"?"गड्डी":u==="piece"?"पीस":"kg"}
@@ -244,6 +270,7 @@ function destroyMaps(){
   if(addrMap){ try{addrMap.remove()}catch(e){} addrMap=null; addrMarker=null; }
   if(trackMap){ try{trackMap.remove()}catch(e){} trackMap=null; trackDelivMarker=null; trackHomeMarker=null; trackLine=null; }
   renderedDoneId = null;
+  if(dvReelTimer){ clearInterval(dvReelTimer); dvReelTimer = null; }
 }
 
 function cleanPhone(raw){
@@ -790,6 +817,143 @@ function handleFbError(err){
   render();
 }
 
+
+// ================= DAILY FRESH SABZI VIDEO (Customer Home) =================
+function dvFreshBadge(ts){
+  if(!ts) return { isToday: false, text: "🎬 Fresh Sabzi Update" };
+  var d = new Date(ts), now = new Date();
+  var tStr = d.toLocaleTimeString("en-IN", {hour:"numeric", minute:"2-digit", hour12:true});
+  var sameDay = d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth() && d.getDate()===now.getDate();
+  if(sameDay) return { isToday: true, text: "AAJ KA FRESH VIDEO · " + tStr };
+  var yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if(d.getFullYear()===yest.getFullYear() && d.getMonth()===yest.getMonth() && d.getDate()===yest.getDate()){
+    return { isToday: false, text: "Kal ka Update · " + tStr };
+  }
+  var dm = d.toLocaleDateString("en-IN", {day:"numeric", month:"short"});
+  return { isToday: false, text: dm + " ka Update" };
+}
+
+function stopDvReel(){
+  if(dvReelTimer){ clearInterval(dvReelTimer); dvReelTimer = null; }
+}
+
+function toggleDvHidden(hide){
+  S.dvHidden = !!hide;
+  if(S.dvHidden) stopDvReel();
+  renderDailyVideo();
+}
+
+function toggleDvMute(){
+  S.dvMuted = !S.dvMuted;
+  var v = document.getElementById("dv-vid");
+  if(v) v.muted = S.dvMuted;
+  var b = document.getElementById("dv-mute-btn");
+  if(b) b.textContent = S.dvMuted ? "🔇 Sound" : "🔊 Sound ON";
+}
+
+function toggleDvPause(){
+  S.dvPaused = !S.dvPaused;
+  var v = document.getElementById("dv-vid");
+  if(v){
+    if(S.dvPaused) v.pause();
+    else v.play().catch(function(){});
+  }
+  var b = document.getElementById("dv-play-btn");
+  if(b) b.textContent = S.dvPaused ? "▶ Play" : "⏸ Pause";
+}
+
+function showReelFrame(idx){
+  var imgs = document.querySelectorAll("#daily-video-box .dv-reel-img");
+  var progs = document.querySelectorAll("#daily-video-box .dv-prog");
+  if(!imgs.length) return;
+  S.dvFrameIdx = idx % imgs.length;
+  imgs.forEach(function(im, i){
+    im.classList.remove("on");
+    if(i === S.dvFrameIdx){
+      void im.offsetWidth;
+      im.classList.add("on");
+    }
+  });
+  progs.forEach(function(pr, i){
+    pr.classList.remove("done", "now");
+    if(i < S.dvFrameIdx) pr.classList.add("done");
+    else if(i === S.dvFrameIdx){
+      void pr.offsetWidth;
+      pr.classList.add("now");
+    }
+  });
+}
+
+function renderDailyVideo(){
+  var wrap = document.getElementById("daily-video-box");
+  if(!wrap) return;
+  stopDvReel();
+  var dv = S.dailyVideo;
+  if(!dv || dv.active === false){
+    wrap.innerHTML = "";
+    return;
+  }
+  var hasMedia = (dv.mode === "video" && dv.videoData)
+    || (dv.mode === "url" && dv.videoUrl)
+    || (dv.mode === "youtube" && dv.youtubeId)
+    || (dv.mode === "reel" && Array.isArray(dv.frames) && dv.frames.length > 0);
+  if(!hasMedia){
+    wrap.innerHTML = "";
+    return;
+  }
+
+  var badge = dvFreshBadge(dv.updatedAt);
+  if(S.dvHidden){
+    wrap.innerHTML = '<div class="dv-mini" onclick="toggleDvHidden(false)">' +
+      '<span>🎬 ' + esc(badge.text) + '</span><span>Dekhein ▶</span></div>';
+    return;
+  }
+
+  var stageHtml = "";
+  if(dv.mode === "video" || dv.mode === "url"){
+    var src = dv.mode === "video" ? dv.videoData : dv.videoUrl;
+    stageHtml = '<video id="dv-vid" src="'+esc(src)+'" autoplay '+(S.dvMuted?'muted ':'')+'loop playsinline webkit-playsinline onclick="toggleDvPause()"></video>' +
+      '<div class="dv-ctrls">' +
+      '<button id="dv-play-btn" type="button" class="dv-cbtn" onclick="toggleDvPause()">'+(S.dvPaused?'▶ Play':'⏸ Pause')+'</button>' +
+      '<button id="dv-mute-btn" type="button" class="dv-cbtn" onclick="toggleDvMute()">'+(S.dvMuted?'🔇 Sound':'🔊 Sound ON')+'</button></div>';
+  } else if(dv.mode === "youtube"){
+    var yt = encodeURIComponent(dv.youtubeId);
+    stageHtml = '<iframe src="https://www.youtube.com/embed/'+yt+'?autoplay=1&mute=1&loop=1&playlist='+yt+'&playsinline=1&rel=0&modestbranding=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+  } else if(dv.mode === "reel"){
+    var progs = dv.frames.map(function(){ return '<span class="dv-prog"><i></i></span>'; }).join("");
+    var imgs = dv.frames.map(function(fr, i){ return '<img class="dv-reel-img" src="'+esc(fr)+'" alt="Aaj ki taazi sabzi '+(i+1)+'">'; }).join("");
+    stageHtml = '<div class="dv-progs">'+progs+'</div>' + imgs +
+      '<div class="dv-ctrls">' +
+      '<button id="dv-play-btn" type="button" class="dv-cbtn" onclick="toggleDvPause()">'+(S.dvPaused?'▶ Play':'⏸ Pause')+'</button>' +
+      '<button type="button" class="dv-cbtn" onclick="showReelFrame(S.dvFrameIdx+1)">Next ⏭</button></div>';
+  }
+
+  wrap.innerHTML = '<div class="dv-card">' +
+    '<div class="dv-head">' +
+    '<span class="dv-badge '+(badge.isToday?'':'old')+'">'+(badge.isToday?'<span class="pulse"></span>':'')+' '+esc(badge.text)+'</span>' +
+    '<button type="button" style="border:0;background:transparent;color:var(--mut);font-size:12px;font-weight:700;cursor:pointer;padding:2px 4px" onclick="toggleDvHidden(true)">✕ Chhupa</button></div>' +
+    '<div class="dv-stage">'+stageHtml+'</div>' +
+    (dv.caption ? '<div class="dv-cap"><span>🥬 '+esc(dv.caption)+'</span><span class="mut" style="font-size:11px;white-space:nowrap">'+(dv.durationSec||8)+'s</span></div>' : '') +
+    '</div>';
+
+  if(dv.mode === "video" || dv.mode === "url"){
+    var v = document.getElementById("dv-vid");
+    if(v){
+      v.muted = S.dvMuted;
+      if(!S.dvPaused) v.play().catch(function(){});
+    }
+  } else if(dv.mode === "reel" && dv.frames.length > 0){
+    S.dvFrameIdx = 0;
+    showReelFrame(0);
+    if(dv.frames.length > 1){
+      var stepMs = Math.max(1500, Math.min(3500, Math.round(((dv.durationSec || 8) * 1000) / dv.frames.length)));
+      dvReelTimer = setInterval(function(){
+        if(!S.dvPaused) showReelFrame(S.dvFrameIdx + 1);
+      }, stepMs);
+    }
+  }
+}
+
 function initData(){
   if(!db) return;
   db.collection("products").onSnapshot(function(snap){
@@ -820,6 +984,13 @@ function initData(){
       }
     }
   }, handleFbError);
+
+  db.collection("settings").doc("daily_video").onSnapshot(function(doc){
+    S.dailyVideo = doc.exists ? doc.data() : null;
+    if(S.scr === "home" && document.getElementById("daily-video-box")){
+      renderDailyVideo();
+    }
+  }, function(){});
 }
 
 var unsubOrders = null;
@@ -1159,6 +1330,7 @@ function render(){
       '<div class="row" style="gap:6px"><button class="top-act" onclick="go(\'feedback\')">⭐</button>' +
       '<button id="ord-btn" class="top-act" onclick="go(\'orders\')">Orders ('+S.orders.length+')</button></div></div><div class="body">' + errHtml +
       '<div id="banner-box" class="banner">'+esc(S.settings.banner)+'</div>' +
+      '<div id="daily-video-box"></div>' +
       '<div class="search-wrap"><span class="search-ico">🔍</span>' +
       '<input id="srch" type="search" placeholder="Sabzi ya fruit search karo (jaise: Aloo, Seb)..." value="'+esc(S.q)+'" oninput="onSearch(this.value)">' +
       '<button id="srch-clr" class="search-clr" style="display:'+(S.q?'block':'none')+'" onclick="clearSearch()">✕</button></div>' +
@@ -1272,6 +1444,7 @@ function render(){
 
   app.innerHTML = h;
   if(S.scr === "home"){
+    renderDailyVideo();
     renderProductList();
     renderCartBar();
   } else if(S.scr === "society" && S.lat != null && S.lng != null){
